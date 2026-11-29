@@ -1,0 +1,77 @@
+# Pré-registro — FactCG v2 de inferência (DEV-A)
+
+Revisão por ferramenta automatizada, publicada pelo mantenedor.
+
+**Estado:** PROPOSTA — aguarda aprovação do mantenedor. O workflow `phase1b-dev-factcg-v2.yml` recusa rodar enquanto esta linha não for substituída pela linha de aprovação definida em `scripts/benchmarks/phase1b/factcg_v2_eval.py`.
+
+**Data:** 2026-11-29
+**Natureza:** seleção exploratória no DEV-A. Confirmação, se houver candidata, só numa execução única no DEV-B, autorizada à parte. TEST não é lido.
+
+## 1. Motivação
+
+Relatório `error-analysis-v1` (execução `46221303217`, DEV-A, 15.186 casos), só agregados:
+
+- **Falsos negativos:** 77% dos erros do FactCG (2.865 de 3.714), e 1.680 deles no RAGTruth, com documentos longos.
+- **Falsos positivos altos:** MediaS (45%), CNN (37%) e ClaimVerify (31%).
+- **Erros perto do limiar:** 35% dos erros estão a menos de 0,15 do limiar.
+- **Erros compartilhados:** 42% dos erros do FactCG não são corrigidos por nenhum outro modelo.
+- **Incerteza da medida:** IC95% da acurácia balanceada macro de 74,33% a 76,89%.
+
+## 2. O que não muda
+
+O modelo continua o mesmo: FactCG-DeBERTa-v3-Large, revisão `0430e350…`. Também ficam como estão:
+
+- o `tokenizer.json` fixado;
+- o template de instrução, o `max_length` de 2.048 e o truncamento;
+- a segmentação (nltk 3.9.4 embutido);
+- os rótulos, as coortes, a partição DEV-A/DEV-B e as dobras;
+- a regra de limiar por coorte da Calibration V2.
+
+Nada é treinado. Judge, Golden, RGC e thresholds de produção não são tocados.
+
+## 3. Leituras (uma execução do modelo)
+
+- `w550-o0`: blocos oficiais de 550 palavras, sem sobreposição (controle).
+- `w300-o1`: 300 palavras, repetindo a última frase do bloco anterior.
+- `w150-o1`: 150 palavras, com a mesma sobreposição.
+- **Top-2:** os dois melhores blocos de 150 palavras, lidos juntos.
+- **Afirmação com várias frases** (cada uma com 3 ou mais palavras): cada frase também é pontuada em cada leitura.
+
+## 4. Candidatas (fixadas antes de qualquer resultado)
+
+| id | regra | custo relativo |
+|---|---|---|
+| C0 | blocos oficiais, máximo (controle) | 1,0 |
+| C1 | 300 palavras com sobreposição, máximo | 1,3 |
+| C2 | 150 palavras com sobreposição, máximo | 1,6 |
+| C3 | blocos oficiais, média dos 2 melhores | 1,0 |
+| C4 | os 2 melhores blocos de 150 palavras lidos juntos | 1,8 |
+| C5 | média das probabilidades de C0, C1 e C2 | 3,9 |
+| C6 | média dos logits de C0, C1 e C2 | 3,9 |
+| C7 | afirmação com várias frases: mínimo, entre as frases, do máximo oficial | 1,2 |
+| C8 | máximo entre C0 e C4 | 2,8 |
+| C9 | média dos logits de C0, C1, C2 e C4 | 5,7 |
+
+## 5. Métrica e regra de decisão
+
+- **Métrica:** acurácia balanceada macro no DEV-A, com limiares por coorte e cross-fitting em 5 dobras, idênticos à Camada 1 da Calibration V2.
+- **Também reportados:** AUROC (sem limiar), taxas de falso positivo e de falso negativo, e acurácia balanceada por coorte.
+- **Comparação:** bootstrap pareado contra C0, estratificado por coorte, com 2.000 réplicas e semente 20261129.
+- **Uma candidata qualifica se cumprir as três condições:**
+  - ganho de pelo menos +0,5 ponto;
+  - limite inferior do IC95% do ganho acima de zero;
+  - nenhuma coorte cai mais de 3 pontos.
+- **Escolha entre as que qualificam:** a de maior acurácia balanceada. Diferença menor que 0,2 ponto conta como empate, decidido pelo menor custo e depois pelo id.
+- **Resultado:** a escolhida é só **indicada** para uma confirmação única no DEV-B. Se nenhuma qualificar, o resultado é registrado como negativo e o FactCG oficial continua.
+
+## 6. Checagens obrigatórias
+
+- O C0 precisa reproduzir as pontuações oficiais da execução completa `46191173647`, com diferença máxima de 1e-4. Se não reproduzir, a execução para.
+- Na CI, em texto sintético, o C0 precisa reproduzir o executor oficial com diferença máxima de 1e-5 (`factcg_v2_smoke.py`).
+- Saída só com agregados; o gold fica nos jobs `plan` e `evaluate`.
+
+## 7. Limitações conhecidas
+
+- Dez candidatas no mesmo DEV-A aumentam a chance de um ganho por acaso. É por isso que a confirmação única no DEV-B é obrigatória.
+- Os 42% de erros compartilhados provavelmente não melhoram por inferência.
+- A melhoria esperada [HIPÓTESE] é de +0,5 a +2 pontos.
