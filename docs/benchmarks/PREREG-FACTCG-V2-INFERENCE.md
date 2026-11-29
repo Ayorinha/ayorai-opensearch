@@ -2,7 +2,7 @@
 
 Revisão por ferramenta automatizada, publicada pelo mantenedor.
 
-**Estado:** PROPOSTA — aguarda aprovação do mantenedor. Os workflows `phase1b-dev-factcg-v2.yml` e `phase1b-dev-factcg-v2-confirm.yml` recusam rodar enquanto esta linha não for substituída pela linha de aprovação definida em `scripts/benchmarks/phase1b/factcg_v2_eval.py`.
+**Estado:** APROVADO pelo mantenedor em 2026-11-29.
 
 **Data:** 2026-11-29
 **Natureza:** seleção exploratória no DEV-A. Confirmação, se houver candidata, só numa execução única no DEV-B, autorizada à parte e definida na seção 6. TEST não é lido.
