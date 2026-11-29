@@ -185,6 +185,18 @@ def test_evaluate_reproduces_the_control_and_finds_a_real_gain() -> None:
     assert report["nominated_for_dev_b"] in report["qualifying"]
     assert report["candidates"]["C3"]["macro_ba"] <= 1.0
     assert "C14" in report["candidates"] and "C15" in report["candidates"]
+    rule = report["decision_rule"]
+    assert rule["comparisons"] == 15 and rule["family_alpha"] == 0.05
+    assert rule["adjusted_interval_level"] == pytest.approx(1 - 0.05 / 15)
+    for name, result in report["candidates"].items():
+        if name == "C0":
+            continue
+        pair = result["paired_vs_control"]
+        # The Bonferroni interval contains the unadjusted 95% one and decides qualification.
+        assert pair["ci_bonferroni"][0] <= pair["ci95"][0] <= pair["ci95"][1]
+        assert pair["ci95"][1] <= pair["ci_bonferroni"][1]
+        if result["qualifies"]:
+            assert pair["ci_bonferroni"][0] > 0
     for result in report["candidates"].values():
         errors = result["errors_by_cohort"]
         assert set(errors) == set(COHORTS)
@@ -262,3 +274,17 @@ def test_consensus_candidate_is_the_minimum_of_the_550_and_1000_word_readings() 
     assert "consensus" in rule["rule"] and rule.get("stacked") is None
     # C15 is not a feature of the stacked candidate (fixed before results).
     assert "C15" not in factcg_v2_eval.STACK_FEATURES
+
+
+def test_a_gain_significant_only_without_correction_does_not_qualify() -> None:
+    import numpy as np
+
+    records, gold, official = _synthetic()
+    report = factcg_v2_eval.evaluate(records, gold, None)
+    for name, result in report["candidates"].items():
+        if name == "C0":
+            continue
+        pair = result["paired_vs_control"]
+        if pair["ci95"][0] > 0 >= pair["ci_bonferroni"][0]:
+            assert result["qualifies"] is False
+    assert np.isfinite(report["candidates"]["C1"]["paired_vs_control"]["ci_bonferroni"][0])

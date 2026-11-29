@@ -48,7 +48,9 @@ PREREGISTRATION = Path("docs/benchmarks/PREREG-FACTCG-V2-INFERENCE.md")
 APPROVAL_LINE = "**Estado:** APROVADO pelo mantenedor"
 CONTROL = "C0"
 EPS = 1e-6
-BOOTSTRAP_REPLICATES = 2000
+BOOTSTRAP_REPLICATES = 10000
+# Bonferroni: family-wise 5% over the comparisons of every candidate with the control.
+FAMILY_ALPHA = 0.05
 BOOTSTRAP_SEED = 20261129
 MIN_GAIN = 0.005
 MAX_COHORT_DROP = 0.03
@@ -396,14 +398,19 @@ def evaluate(
         }
 
     control_cohort = results[CONTROL]["ba_by_cohort"]
+    comparisons = len(CANDIDATES) - 1
+    adjusted_alpha = FAMILY_ALPHA / comparisons
+    control_macro = [
+        float(np.mean(list(_cohort_ba(cohort_index, y, predictions[CONTROL], s).values())))
+        for s in samples
+    ]
     for name, result in results.items():
         if name == CONTROL:
             continue
         deltas = []
-        for sample in samples:
+        for sample, base in zip(samples, control_macro, strict=True):
             a = _cohort_ba(cohort_index, y, predictions[name], sample)
-            b = _cohort_ba(cohort_index, y, predictions[CONTROL], sample)
-            deltas.append(float(np.mean(list(a.values())) - np.mean(list(b.values()))))
+            deltas.append(float(np.mean(list(a.values()))) - base)
         deltas.sort()
         drops = {c: result["ba_by_cohort"][c] - control_cohort[c] for c in COHORTS}
         result["paired_vs_control"] = {
@@ -412,12 +419,16 @@ def evaluate(
                 deltas[int(0.025 * BOOTSTRAP_REPLICATES)],
                 deltas[int(0.975 * BOOTSTRAP_REPLICATES) - 1],
             ],
+            "ci_bonferroni": [
+                deltas[int(adjusted_alpha / 2 * BOOTSTRAP_REPLICATES)],
+                deltas[int((1 - adjusted_alpha / 2) * BOOTSTRAP_REPLICATES) - 1],
+            ],
             "worst_cohort_change": min(drops.values()),
             "cohort_changes": drops,
         }
         result["qualifies"] = (
             result["paired_vs_control"]["delta_macro_ba"] >= MIN_GAIN
-            and result["paired_vs_control"]["ci95"][0] > 0
+            and result["paired_vs_control"]["ci_bonferroni"][0] > 0
             and result["paired_vs_control"]["worst_cohort_change"] >= -MAX_COHORT_DROP
         )
 
@@ -448,7 +459,10 @@ def evaluate(
         "control_check": control_check,
         "decision_rule": {
             "min_gain": MIN_GAIN,
-            "ci95_lower_above_zero": True,
+            "ci_lower_above_zero": "Bonferroni-adjusted interval",
+            "family_alpha": FAMILY_ALPHA,
+            "comparisons": len(CANDIDATES) - 1,
+            "adjusted_interval_level": 1 - FAMILY_ALPHA / (len(CANDIDATES) - 1),
             "max_cohort_drop": MAX_COHORT_DROP,
             "tie_band": TIE_BAND,
             "tie_break": "lower relative cost, then name",

@@ -76,10 +76,11 @@ Não há escolha de candidata, leitura ou limiar específica por dataset além d
 
 - **Métrica:** acurácia balanceada macro no DEV-A, com limiares por coorte e cross-fitting em 5 dobras, idênticos à Camada 1 da Calibration V2.
 - **Também reportados, para cada candidata:** AUROC (sem limiar), taxas gerais de falso positivo e de falso negativo, acurácia balanceada por coorte e **falsos positivos e falsos negativos por dataset** (contagens e taxas; contagens menores que 5 ficam ocultas).
-- **Comparação:** bootstrap pareado contra C0, estratificado por coorte, com 2.000 réplicas e semente 20261129.
+- **Comparação:** bootstrap pareado contra C0, estratificado por coorte, com 10.000 réplicas e semente 20261129.
+- **Correção de multiplicidade (Bonferroni):** são 15 comparações com o controle (C1 a C15). Para manter o erro de família em 5%, o intervalo usado na decisão tem nível 1 − 0,05/15 ≈ 99,67%, com percentis de 0,167% e 99,833%. O IC95% sem correção também é reportado, só como informação.
 - **Uma candidata qualifica se cumprir as três condições:**
   - ganho de pelo menos +0,5 ponto;
-  - limite inferior do IC95% do ganho acima de zero;
+  - limite inferior do **intervalo com correção de Bonferroni** acima de zero;
   - nenhuma coorte cai mais de 3 pontos.
 - **Escolha entre as que qualificam:** a de maior acurácia balanceada. Diferença menor que 0,2 ponto conta como empate, decidido pelo menor custo e depois pelo id.
 - **Resultado:** a escolhida é só **indicada** para uma confirmação única no DEV-B. Se nenhuma qualificar, o resultado é registrado como negativo e o FactCG oficial continua.
@@ -96,6 +97,6 @@ Não há escolha de candidata, leitura ou limiar específica por dataset além d
 
 ## 8. Limitações conhecidas
 
-- Dezesseis candidatas no mesmo DEV-A aumentam a chance de um ganho por acaso. É por isso que a confirmação única no DEV-B é obrigatória.
+- Dezesseis candidatas no mesmo DEV-A aumentam a chance de um ganho por acaso. A correção de Bonferroni controla isso no DEV-A, de forma conservadora, e a confirmação única no DEV-B continua obrigatória.
 - Os 42% de erros compartilhados provavelmente não melhoram por inferência.
 - A melhoria esperada [HIPÓTESE] é de +0,5 a +2 pontos.
