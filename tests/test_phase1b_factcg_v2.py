@@ -254,6 +254,10 @@ def test_workflow_contract() -> None:
     assert jobs["shard"]["strategy"]["matrix"]["part"] == [str(k) for k in range(8)]
     assert workflow["env"]["PARTS"] == "8"
     assert "--expected-parts 248" in text  # 31 shards x 8 parts
+    assert '--parts-per-shard "$PARTS"' in text  # parts checked against the manifest
+    evaluate = json.dumps(jobs["evaluate"])
+    assert "phase1b-factcg-v2-manifest-encrypted" in evaluate
+    assert "manifest_artifact.py decrypt" in evaluate
     assert 'report["latency_and_memory"]["parts"] == 248' in text
     assert jobs["shard"]["strategy"]["max-parallel"] == "20"
     assert jobs["shard"]["timeout-minutes"] == "240"
@@ -606,6 +610,8 @@ def test_confirmation_workflow_contract() -> None:
     assert set(workflow["on"]) == {"workflow_dispatch"}
     assert "--require-hashes" in text
     assert "--expected-parts 248" in text
+    assert "--parts-per-shard 8" in text and "phase1b-factcg-v2-manifest-encrypted" in text
+    assert "manifest_artifact.py decrypt" in text and '--code-sha "$V2_SHA"' in text
     assert "status=success" in text  # runs once
     assert 'git diff --exit-code "$v2_sha" HEAD' in text  # no change after DEV-A
     for path in (
@@ -629,7 +635,8 @@ def test_confirmation_refuses_without_maintainer_approval(monkeypatch, tmp_path)
     missing = str(tmp_path / "missing.json")
     argv = ["confirm", "--encrypted-dir", str(tmp_path), "--gold-labels", missing]
     argv += ["--official-score-cache", missing, "--dev-a-report", missing]
-    argv += ["--expected-parts", "248", "--output", str(tmp_path / "out.json")]
+    argv += ["--expected-parts", "248", "--manifest", missing, "--parts-per-shard", "8"]
+    argv += ["--output", str(tmp_path / "out.json")]
     monkeypatch.setattr("sys.argv", argv)
     with pytest.raises(SystemExit, match="not approved"):
         factcg_v2_confirm.main()
@@ -668,44 +675,102 @@ def test_the_runner_slices_the_shard_with_part_of() -> None:
     assert "[args.part :: args.parts]" not in source
 
 
-def _packages(records, parts: int, shard_size: int = 100):
-    """Fake v2 packages: records grouped in shards of ``shard_size``, each split in parts."""
-    ordered = sorted(records, key=lambda r: r["record_id"])
-    shards = [ordered[i : i + shard_size] for i in range(0, len(ordered), shard_size)]
-    out = []
-    for number, shard in enumerate(shards):
-        for part in range(parts):
-            out.append(
-                {
-                    "shard_id": f"dev-{number:04d}",
-                    "part": part,
-                    "parts": parts,
-                    "records": factcg_v2.part_of(shard, part, parts),
-                }
-            )
-    return out, len(shards)
+def _manifest(records, shard_size: int = 120):
+    """A digest-sealed DEV manifest: record ids in shards of ``shard_size``."""
+    from scripts.benchmarks.phase1b.common import canonical_json, sha256_bytes
+
+    ids = sorted(r["record_id"] for r in records)
+    shards = [
+        {"shard_id": f"dev-{n:04d}", "record_ids": ids[i : i + shard_size]}
+        for n, i in enumerate(range(0, len(ids), shard_size))
+    ]
+    body = {"dataset_revision": "rev-1", "shards": shards}
+    return body | {"manifest_sha256": sha256_bytes(canonical_json(body))}
 
 
-def test_part_coverage_accepts_complete_sets_and_refuses_gaps_and_duplicates() -> None:
+def _packages(records, manifest, parts: int):
+    """Fake v2 packages for ``manifest``, every shard split in ``parts`` parts."""
+    by_id = {r["record_id"]: r for r in records}
+    return [
+        {
+            "shard_id": shard["shard_id"],
+            "part": part,
+            "parts": parts,
+            "dataset_revision": manifest["dataset_revision"],
+            "records": [by_id[i] for i in factcg_v2.part_of(shard["record_ids"], part, parts)],
+        }
+        for shard in manifest["shards"]
+        for part in range(parts)
+    ]
+
+
+def test_part_coverage_accepts_exactly_the_manifest_split() -> None:
+    records, _, _ = _synthetic()
+    manifest = _manifest(records)
+    shards = len(manifest["shards"])
+    assert shards > 1
+    factcg_v2_eval.check_part_coverage(
+        _packages(records, manifest, PARTS), manifest, PARTS, shards * PARTS
+    )
+
+
+def test_part_coverage_refuses_another_decomposition_with_the_same_total() -> None:
+    records, _, _ = _synthetic()
+    manifest = _manifest(records)
+    shards = len(manifest["shards"])
+    total = shards * PARTS
+    # Twice as many shards in 4 parts (the "62 x 4" of 31 x 8), and one part per case group.
+    doubled = _manifest(records, shard_size=60)
+    assert len(doubled["shards"]) * 4 == total
+    with pytest.raises(ValueError, match="parts per shard"):
+        factcg_v2_eval.check_part_coverage(_packages(records, doubled, 4), manifest, PARTS, total)
+    with pytest.raises(ValueError, match="parts per shard"):
+        factcg_v2_eval.check_part_coverage(_packages(records, manifest, 1), manifest, PARTS, total)
+    # Same total, but the packages relabelled with 8 parts over the wrong shards.
+    relabelled = _packages(records, doubled, 4)
+    for package in relabelled:
+        package["parts"] = PARTS
+    with pytest.raises(ValueError):
+        factcg_v2_eval.check_part_coverage(relabelled, manifest, PARTS, total)
+    # The expected total must match the manifest and the parts per shard.
+    with pytest.raises(ValueError, match="is not"):
+        factcg_v2_eval.check_part_coverage(
+            _packages(records, manifest, PARTS), manifest, PARTS, shards * 4
+        )
+
+
+def test_part_coverage_refuses_gaps_duplicates_swaps_and_foreign_cases() -> None:
     import copy
 
     records, _, _ = _synthetic()
-    packages, shards = _packages(records, PARTS)
-    factcg_v2_eval.check_part_coverage(packages, shards * PARTS)
-    with pytest.raises(ValueError, match="expected"):
-        factcg_v2_eval.check_part_coverage(packages, shards * 4)
-    with pytest.raises(ValueError, match="exactly once"):
-        factcg_v2_eval.check_part_coverage(packages[1:], shards * PARTS)  # missing part
-    with pytest.raises(ValueError, match="exactly once"):
-        factcg_v2_eval.check_part_coverage(packages + packages[:1], shards * PARTS)
-    mixed = copy.deepcopy(packages)
-    mixed[0]["parts"] = 4
-    with pytest.raises(ValueError, match="disagree"):
-        factcg_v2_eval.check_part_coverage(mixed, shards * PARTS)
-    repeated = copy.deepcopy(packages)
-    repeated[1]["records"] = repeated[1]["records"] + repeated[0]["records"][:1]
-    with pytest.raises(ValueError, match="more than one"):
-        factcg_v2_eval.check_part_coverage(repeated, shards * PARTS)
+    manifest = _manifest(records)
+    packages = _packages(records, manifest, PARTS)
+    total = len(manifest["shards"]) * PARTS
+
+    def refused(candidate, match, sealed=manifest):
+        with pytest.raises(ValueError, match=match):
+            factcg_v2_eval.check_part_coverage(candidate, sealed, PARTS, total)
+
+    refused(packages[1:], "missing")
+    refused(packages + packages[:1], "more than once")
+    swapped = copy.deepcopy(packages)
+    swapped[0]["records"], swapped[1]["records"] = swapped[1]["records"], swapped[0]["records"]
+    refused(swapped, "manifest cases")
+    dropped = copy.deepcopy(packages)
+    dropped[0]["records"] = dropped[0]["records"][1:]
+    refused(dropped, "manifest cases")
+    extra = copy.deepcopy(packages)
+    extra[1]["records"] = extra[1]["records"] + extra[0]["records"][:1]
+    refused(extra, "manifest cases")
+    foreign = copy.deepcopy(packages)
+    foreign[0]["shard_id"] = "dev-9999"
+    refused(foreign, "not in the DEV manifest")
+    revision = copy.deepcopy(packages)
+    revision[0]["dataset_revision"] = "rev-2"
+    refused(revision, "dataset revision")
+    tampered = copy.deepcopy(manifest)
+    tampered["shards"][0]["record_ids"] = tampered["shards"][0]["record_ids"][1:]
+    refused(packages, "digest", tampered)
 
 
 def test_evaluation_refuses_a_case_counted_twice() -> None:
@@ -717,9 +782,12 @@ def test_evaluation_refuses_a_case_counted_twice() -> None:
 def test_eight_parts_aggregate_exactly_like_four_parts() -> None:
     records, gold, official = _synthetic()
     reports = {}
+    manifest = _manifest(records)
     for parts in (4, PARTS):
-        packages, shards = _packages(records, parts)
-        factcg_v2_eval.check_part_coverage(packages, shards * parts)
+        packages = _packages(records, manifest, parts)
+        factcg_v2_eval.check_part_coverage(
+            packages, manifest, parts, len(manifest["shards"]) * parts
+        )
         joined = [record for package in packages for record in package["records"]]
         assert len(joined) == len(records)
         reports[parts] = factcg_v2_eval.evaluate(joined, gold, official)

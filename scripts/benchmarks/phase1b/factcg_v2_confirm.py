@@ -207,13 +207,20 @@ def main() -> None:
     parser.add_argument("--official-score-cache", required=True, type=Path)
     parser.add_argument("--dev-a-report", required=True, type=Path)
     parser.add_argument("--expected-parts", required=True, type=int)
+    parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--parts-per-shard", required=True, type=int)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     _require_approved_preregistration()
     dev_a_report = json.loads(args.dev_a_report.read_text(encoding="utf-8"))
     _verify_dev_a_report(dev_a_report)
     records, gold, official, _ = load_inputs(
-        args.encrypted_dir, args.gold_labels, args.official_score_cache, args.expected_parts
+        args.encrypted_dir,
+        args.gold_labels,
+        args.official_score_cache,
+        args.expected_parts,
+        args.manifest,
+        args.parts_per_shard,
     )
     report = confirm(records, gold, official, dev_a_report)
     args.output.parent.mkdir(parents=True, exist_ok=True)
