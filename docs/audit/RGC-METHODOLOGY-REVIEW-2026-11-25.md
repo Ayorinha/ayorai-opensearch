@@ -145,3 +145,41 @@ Portanto, a lacuna normativa continua sendo:
 - Nenhum caso foi criado, visto, rotulado ou executado; nenhum dado DEV/oculto, anotação humana ou corpus capturado foi aberto. Nenhum teste local, executor RGC, Judge, ATTRACTOR ou workflow DEV/TEST foi disparado por esta revisão.
 - Nenhum arquivo de Judge, Golden, manifest, hash, pré-registro, protocolo ou decisão aprovada foi alterado. A única alteração deste commit é este documento em `docs/audit/`.
 - Checks verdes são evidência de engenharia, não evidência de validade dos rótulos, independência de anotadores, representatividade ou desempenho do sistema.
+
+
+## 9. Revalidação operacional — 2026-11-28
+
+Esta seção atualiza o retrato de engenharia e a revisão estática após os merges de P3/A1 e P4. Não altera o desenho científico RGC, não autoriza execução e não substitui revisão humana independente.
+
+### Estado confirmado do GitHub
+
+- `main` aponta para `53fbf4ed145a3eac04806331f4c0b98ff4de754d` (2026-11-28 21:12:36Z), merge da PR #655. O commit ajusta o workflow Phase 1b DEV completo às contagens da DEC-034 opção A: 30.365 identidades em 31 shards, último shard com 365; 30.420 linhas de origem, 46 identidades repetidas, 45 cópias removidas e 5 identidades conflitantes (10 linhas) excluídas.
+- O ruleset `Protecao-main-ATTRACTOR` (ID `24996139`) continua `active`, exige PR e os seis checks `test (3.11)`, `test (3.12)`, `test (3.13)`, `golden-regression`, `judge-regression` e `security`; não há atores de bypass e `current_user_can_bypass=never`.
+- No SHA atual da main, o endpoint de check-runs retornou 108 registros em duas páginas: **87 success, 20 in_progress, 1 queued, 0 failures**. Os checks obrigatórios terminaram com sucesso. A execução CI do push (#46190405851) teve 12/12 jobs success; Security (#46190405873), 1/1 success; CodeQL (#46190405867), análise success.
+- Há uma execução distinta já disparada na main: [Phase 1b DEV — full Calibration V2, run 46191173647](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/46191173647), evento `workflow_dispatch`, iniciada por `Ayorinha` em 2026-11-28 21:21:29Z. Na consulta, seus 94 jobs estavam em **73 success, 20 in_progress, 1 queued, 0 failures**. É a trilha Phase 1b DEV/Calibration, não o benchmark RGC PT-BR nem o Piloto 02. Esta revisão não disparou, cancelou ou inspecionou artefatos dessa execução; registra apenas metadados públicos do workflow. Não inferir resultado final enquanto o run não terminar.
+- A PR #644 (P3/A1) foi integrada em `ef5679c063ffbb325f8fa119d74553c3f8ee1ac0`; o registro operacional da execução minimal protegida `46153767025` permanece na documentação de P3. A PR #654 integrou o relatório de encerramento da P4 e o plano de acurácia como proposta documental (`d98a8a9d35f65d58a4899205aeeeb171863c1282`). A PR #655 integrou a correção do workflow completo (`53fbf4ed...`). A rota de acurácia do plano P4 não deve ser confundida com o RGC e não foi executada por esta revisão.
+
+### PRs da trilha RGC e correção de CI
+
+- [PR #269](https://github.com/Ayorinha/ayorai-opensearch/pull/269) permanece fechada sem merge, head `f161c14b1bf196dd111e176ac04907d6eaa7f1f3`, ainda marcada historicamente como Draft. O diff tem dois arquivos: a revisão metodológica de 18/10 e uma alteração incidental em `docs/ARCHITECTURE.md`. No head: 20 check runs (19 success, 1 skipped: `rgc-design-simulation`, 0 failures), três comentários do mantenedor, nenhuma review submetida e nenhuma thread inline. A substituição #272 → #273 permanece a linhagem válida; a #273 foi integrada anteriormente e não deve ser refeita.
+- [PR #643](https://github.com/Ayorinha/ayorai-opensearch/pull/643) permanece aberta em Draft, head `73db1d97ce99cb644e0b348dc963938f63fb604a`, com um único arquivo em `docs/audit/`. No head consultado, 20/20 check runs success; a conversa tem três comentários, sem review submetida ou thread inline. A base registrada da PR é `3932d171`; a main avançou 11 commits desde essa base. O branch não foi rebaseado nem mesclado nesta revisão.
+- [PR #645](https://github.com/Ayorinha/ayorai-opensearch/pull/645) foi integrada em `d3197a162c9d39fc3d85d005c3c4182263c9ed0b`. A configuração Schemathesis que aceita o HTTP 413 documentado está agora na main; portanto, a falha observada no head antigo da #643 foi corrigida na trilha de engenharia. A CI verde da #645 não é validação científica RGC.
+- A #643 continua Draft apesar dos checks verdes; nenhum merge, aprovação ou mudança de estado foi solicitado ou realizado.
+
+### Rechecagem metodológica estática — sem executar código
+
+1. **Resolução de H1 por componentes:** a implementação de `sign_flip_by_component` calcula `K′` como o número de diferenças não nulas, `minimum_attainable_p = 2/2^K′` e `significance_below_005_possible`. `compute_metrics` exige essa última condição além do p-valor para permitir `h1_supported`. Os testes sintéticos cobrem `K=25, K′=5` e o bloqueio de H1 mesmo quando um p Monte Carlo simulado fica abaixo de 0,05; também cobrem componentes empatados. A leitura estática não encontrou divergência nova nessa guarda. Nenhum teste foi executado nesta revisão.
+2. **D7 e completude:** `rgc_gate.py` recebe somente `case_id` e `cited_article_ids`, calcula K e tamanhos antes de rótulos/predições. O contrato valida o inventário fornecido, mas não prova que ele contém todos os casos elegíveis da fonte de cadastro. Atestação humana de completude e proveniência continua necessária.
+3. **K do bootstrap de kappa:** `rgc_agreement.py` exclui pares em que qualquer anotador usa `RULE_GAP` antes de agrupar os casos elegíveis por componente; assim, o número de componentes usados no bootstrap corresponde aos componentes com ao menos um par elegível. Isso coincide com a clarificação descrita na proposta de Emenda 12, mas não transforma a redação proposta em decisão aprovada.
+4. **Acurácia balanceada:** permanece a regra documentada de omitir, em cada réplica, classes de referência ausentes daquela réplica. A recomendação de reportar suporte completo por classe e frequência de ausência continua apenas uma ressalva interpretativa, não novo gate nem alteração do estimador.
+5. **Documentos normativos:** o pré-registro em main contém a Emenda 11 e não a Emenda 12; `PROTOCOL-GOLDEN-V1.md` termina na Emenda 10. `STATISTICS.md`, `ANNOTATOR-AGREEMENT.md`, runner e código descrevem as implementações posteriores. A proposta de emendas segue não normativa. A decisão sobre a definição de K da Emenda 12 e a autorização para editar os documentos protegidos continuam pendentes.
+
+### Gates e limites mantidos
+
+- Piloto 02 humano e privado, segunda anotação independente, adjudicação, revisão humana independente F-01, atestação de proveniência/vigência, completude do inventário D7 e isolamento da partição oculta permanecem sem evidência pública suficiente para serem declarados concluídos.
+- Nenhum caso ou rótulo do Piloto 02/RGC foi criado, acessado ou alterado por esta revisão. Nenhuma anotação humana ou partição RGC foi processada; nenhuma métrica RGC real foi calculada.
+- Nenhum teste local, executor RGC, Judge, ATTRACTOR ou workflow RGC foi disparado. A execução Phase 1b DEV citada acima é uma trilha separada, disparada pelo mantenedor antes desta revisão.
+- Nenhum arquivo de Judge, Golden, manifest, hash, fonte capturada, corpus, pré-registro, protocolo ou decisão aprovada foi alterado. A única alteração desta atualização é este documento em `docs/audit/`.
+- Checks verdes representam evidência de engenharia, não validade de rótulos, independência de anotadores, representatividade, desempenho RGC ou validação externa.
+
+**Estado em 2026-11-28:** revisão documental atualizada na branch da #643; RGC permanece **[PROPOSTO]**, sem congelamento e sem autorização de execução confirmatória.
