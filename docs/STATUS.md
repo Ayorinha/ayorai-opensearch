@@ -1,10 +1,22 @@
 # AYORAI ATTRACTOR — Engineering Status
 
-Updated: 2026-11-21 — `main` @ `a91da0fb6d451b20433f0952516ec6d5e733bc39` (merge PR #621), before the merge of this status update. Post-closure audit: [audit/POST-CLOSURE-AUDIT-2026-11-21.md](audit/POST-CLOSURE-AUDIT-2026-11-21.md). Next-release preparation: [engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md).
+Updated: 2026-11-28 — `main` @ `53fbf4ed145a3eac04806331f4c0b98ff4de754d` (merge PR #655). Post-closure audit: [audit/POST-CLOSURE-AUDIT-2026-11-21.md](audit/POST-CLOSURE-AUDIT-2026-11-21.md). Next-release preparation: [engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md).
 
 This file is the single source of current project status. Historical documents describe the SHA they audited and must not be treated as a live status dashboard.
 
 Historical snapshots and the previous execution-cycle merge table are preserved in [docs/history/STATUS-SNAPSHOTS.md](history/STATUS-SNAPSHOTS.md).
+
+## Atualização — 2026-11-28 (snapshot operacional da main)
+
+- **Main:** `53fbf4ed145a3eac04806331f4c0b98ff4de754d`, merge da #655. O ruleset `Protecao-main-ATTRACTOR` segue ativo. Os seis checks obrigatórios passaram; a CI do push (#46190405851) teve 12/12 jobs success e Security (#46190405873), 1/1 success. No endpoint de check-runs do SHA, 108 registros: 87 success, 20 in progress, 1 queued e 0 falhas; os itens em andamento pertencem à execução Phase 1b DEV abaixo.
+- **Phase 1b DEV — full Calibration V2:** [run 46191173647](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/46191173647), iniciado por `workflow_dispatch` de `Ayorinha` em 2026-11-28 21:21:29Z, sobre a main atual. Último snapshot consultado em 2026-11-29 01:07:10Z: 94 jobs, 73 success, 20 in progress, 1 queued e 0 falhas; ainda sem conclusão final. Esta é a trilha Phase 1b DEV/Calibration, não o benchmark RGC PT-BR nem o Piloto 02. Não declarar validação científica concluída antes do término e da revisão dos artefatos.
+- **P3/A1:** a execução minimal protegida `46153767025` continua registrada como sucesso na main @ `5fe34da8`. A execução full DEV é uma etapa distinta e está em andamento no run acima; não confundir o sucesso minimal com conclusão da validação full.
+- **P4:** a engenharia foi encerrada documentalmente pela #654; o plano [ACCURACY-PLAN-2026-11-28.md](benchmarks/ACCURACY-PLAN-2026-11-28.md) permanece proposta de rota, não experimento nem resultado.
+- **Correção Schemathesis:** #645 integrada em `d3197a162c9d39fc3d85d005c3c4182263c9ed0b`; o 413 documentado passou a ser aceito pelo check negativo sem desabilitar verificações de contrato.
+- **RGC PT-BR:** [PR #643](https://github.com/Ayorinha/ayorai-opensearch/pull/643) permanece Draft e documental; no head `638ed754`, 20 checks estavam enfileirados na última consulta, sem conclusões. [PR #269](https://github.com/Ayorinha/ayorai-opensearch/pull/269) permanece fechada sem merge; sua linhagem metodológica foi substituída pela #272 → #273. O protocolo RGC segue [PROPOSTO], sem congelamento ou execução confirmatória.
+
+Este snapshot registra metadados e estados de workflow. Não certifica qualidade científica, não afirma validação externa e não altera decisões, Judge, Golden, manifests, hashes, corpus ou documentos normativos do RGC.
+
 
 ## Atualização — 2026-11-28 (P4 concluída na engenharia)
 
