@@ -376,3 +376,118 @@ def test_score_cache_decryption_rejects_wrong_envelope_role() -> None:
 
     with pytest.raises(ValueError, match="not a DEV score cache"):
         score_cache.decrypt_score_cache(wrong_role, key=key)
+
+def _write_provenance_cache_pair(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    score_dataset_revision: str = "synthetic-revision",
+    label_dataset_revision: str = "synthetic-revision",
+    score_source_code_sha: str = "synthetic-code-sha",
+    label_code_sha: str = "synthetic-code-sha",
+) -> tuple[Path, Path]:
+    artifact_key = bytes(range(32))
+    gold_key = bytes(reversed(range(32)))
+    monkeypatch.setenv(
+        "PHASE1B_ARTIFACT_ENCRYPTION_KEY",
+        base64.b64encode(artifact_key).decode("ascii"),
+    )
+    monkeypatch.setenv(
+        "PHASE1B_GOLD_LABEL_ENCRYPTION_KEY",
+        base64.b64encode(gold_key).decode("ascii"),
+    )
+
+    score_payload = score_cache.build_score_cache(
+        {
+            "model-a": [
+                {"record_id": "rid-a", "cohort": "cohort-a", "score": 0.5}
+            ]
+        },
+        protocols={"model-a": None},
+        manifest_sha256="m" * 64,
+        source_run_id="synthetic-run",
+        source_code_sha=score_source_code_sha,
+        calibration_v2=None,
+    )
+    label_payload = score_cache.build_gold_label_cache(
+        [{"record_id": "rid-a", "cohort": "cohort-a", "gold": "SUPPORTED"}],
+        manifest_sha256="m" * 64,
+        source_run_id="synthetic-run",
+    )
+    score_envelope = score_cache.encrypt_score_cache(
+        score_payload,
+        key=artifact_key,
+        dataset_revision=score_dataset_revision,
+        code_sha=score_source_code_sha,
+    )
+    label_envelope = score_cache.encrypt_gold_label_cache(
+        label_payload,
+        key=gold_key,
+        dataset_revision=label_dataset_revision,
+        code_sha=label_code_sha,
+    )
+
+    score_path = tmp_path / "score-cache.json"
+    label_path = tmp_path / "gold-label-cache.json"
+    score_path.write_text(json.dumps(score_envelope), encoding="utf-8")
+    label_path.write_text(json.dumps(label_envelope), encoding="utf-8")
+    return score_path, label_path
+
+
+def test_score_cache_cli_rejects_dataset_revision_mismatch_before_output(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    score_path, label_path = _write_provenance_cache_pair(
+        tmp_path,
+        monkeypatch,
+        score_dataset_revision="revision-a",
+        label_dataset_revision="revision-b",
+    )
+    output = tmp_path / "replay.json"
+
+    with pytest.raises(ValueError, match="envelope dataset_revision differs"):
+        _run_main(
+            monkeypatch,
+            score_cache,
+            "--cache",
+            str(score_path),
+            "--gold-labels",
+            str(label_path),
+            "--experiment",
+            "replay-calibration-v2",
+            "--output",
+            str(output),
+        )
+
+    assert not output.exists()
+
+
+def test_score_cache_cli_rejects_source_code_mismatch_before_output(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    score_path, label_path = _write_provenance_cache_pair(
+        tmp_path,
+        monkeypatch,
+        score_source_code_sha="source-code-a",
+        label_code_sha="source-code-b",
+    )
+    output = tmp_path / "replay.json"
+
+    with pytest.raises(ValueError, match="source_code_sha does not match"):
+        _run_main(
+            monkeypatch,
+            score_cache,
+            "--cache",
+            str(score_path),
+            "--gold-labels",
+            str(label_path),
+            "--experiment",
+            "replay-calibration-v2",
+            "--output",
+            str(output),
+        )
+
+    assert not output.exists()
+
