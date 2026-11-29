@@ -398,11 +398,7 @@ def _write_provenance_cache_pair(
     )
 
     score_payload = score_cache.build_score_cache(
-        {
-            "model-a": [
-                {"record_id": "rid-a", "cohort": "cohort-a", "score": 0.5}
-            ]
-        },
+        {"model-a": [{"record_id": "rid-a", "cohort": "cohort-a", "score": 0.5}]},
         protocols={"model-a": None},
         manifest_sha256="m" * 64,
         source_run_id="synthetic-run",
