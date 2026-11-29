@@ -60,12 +60,22 @@ Nada é treinado. Judge, Golden, RGC e thresholds de produção não são tocado
 | C13 | blocos oficiais, máximo, afirmação sem marcas de citação | 1,1 |
 | C14 | combinação logística das leituras do FactCG (C0, C1, C2, C3, C4, C7, C10, C11 e C13, em logits), com L2 = 1 e cross-fitting aninhado: cada dobra é pontuada por um modelo e por limiares que nunca a viram | 6,6 |
 
+| C15 | **consenso contra falsos positivos:** menor valor entre C0 (máximo nos blocos de 550 palavras) e C10 (máximo nos blocos de 1.000 palavras). A afirmação só é aceita se as duas leituras a apoiarem. Não entra como variável do C14 | 2,0 |
+
+**Limiar de todas as candidatas, inclusive C15 (fixado antes da avaliação):**
+- é o da Camada 1 da Calibration V2;
+- para cada dobra de DEV-A, o limiar de cada coorte é escolhido nas outras 4 dobras, maximizando a acurácia balanceada (empate vai para o limiar menor);
+- esse limiar é aplicado à dobra que ficou de fora;
+- as 5 dobras são as mesmas para todas as candidatas.
+
+Não há escolha de candidata, leitura ou limiar específica por dataset além desse limiar por coorte já usado no controle.
+
 **Análise T (só reportada, nunca usada para indicar candidata):** limiar por coorte puxado para o limiar geral, com peso n_c/(n_c+500) no limiar da coorte. É aplicada ao C0 e à candidata de maior acurácia balanceada.
 
 ## 5. Métrica e regra de decisão
 
 - **Métrica:** acurácia balanceada macro no DEV-A, com limiares por coorte e cross-fitting em 5 dobras, idênticos à Camada 1 da Calibration V2.
-- **Também reportados:** AUROC (sem limiar), taxas de falso positivo e de falso negativo, e acurácia balanceada por coorte.
+- **Também reportados, para cada candidata:** AUROC (sem limiar), taxas gerais de falso positivo e de falso negativo, acurácia balanceada por coorte e **falsos positivos e falsos negativos por dataset** (contagens e taxas; contagens menores que 5 ficam ocultas).
 - **Comparação:** bootstrap pareado contra C0, estratificado por coorte, com 2.000 réplicas e semente 20261129.
 - **Uma candidata qualifica se cumprir as três condições:**
   - ganho de pelo menos +0,5 ponto;
@@ -86,6 +96,6 @@ Nada é treinado. Judge, Golden, RGC e thresholds de produção não são tocado
 
 ## 8. Limitações conhecidas
 
-- Quinze candidatas no mesmo DEV-A aumentam a chance de um ganho por acaso. É por isso que a confirmação única no DEV-B é obrigatória.
+- Dezesseis candidatas no mesmo DEV-A aumentam a chance de um ganho por acaso. É por isso que a confirmação única no DEV-B é obrigatória.
 - Os 42% de erros compartilhados provavelmente não melhoram por inferência.
 - A melhoria esperada [HIPÓTESE] é de +0,5 a +2 pontos.

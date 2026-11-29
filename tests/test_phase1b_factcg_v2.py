@@ -102,7 +102,7 @@ def test_run_records_stores_every_reading_and_candidates_are_probabilities() -> 
         for spec in factcg_v2_eval.CANDIDATES.values():
             if spec["fn"] is not None:
                 assert 0 <= spec["fn"](record) <= 1
-    assert set(factcg_v2_eval.CANDIDATES) == {f"C{i}" for i in range(15)}
+    assert set(factcg_v2_eval.CANDIDATES) == {f"C{i}" for i in range(16)}
 
 
 def test_claim_normalization_and_lexical_retrieval() -> None:
@@ -184,7 +184,13 @@ def test_evaluate_reproduces_the_control_and_finds_a_real_gain() -> None:
     assert report["control_check"]["matches_official"] is True
     assert report["nominated_for_dev_b"] in report["qualifying"]
     assert report["candidates"]["C3"]["macro_ba"] <= 1.0
-    assert "C14" in report["candidates"]
+    assert "C14" in report["candidates"] and "C15" in report["candidates"]
+    for result in report["candidates"].values():
+        errors = result["errors_by_cohort"]
+        assert set(errors) == set(COHORTS)
+        for row in errors.values():
+            for field in ("false_positive", "false_negative"):
+                assert isinstance(row[field], str) or row[field] >= 5
     analysis = report["threshold_policy_analysis"]
     assert "C0" in analysis["results"] and analysis["nature"].startswith("analysis T")
     serialized = json.dumps(report)
@@ -238,3 +244,21 @@ def test_workflow_contract() -> None:
     assert workflow["on"]["workflow_dispatch"]["inputs"]["confirmation"]["options"] == [
         "factcg-v2-dev-a"
     ]
+
+
+def test_consensus_candidate_is_the_minimum_of_the_550_and_1000_word_readings() -> None:
+    rule = factcg_v2_eval.CANDIDATES["C15"]
+    record = {
+        "variants": {
+            "w550-o0": {"claim": [0.2, 0.9], "subclaims": []},
+            "w300-o1": {"claim": [0.5], "subclaims": []},
+            "w150-o1": {"claim": [0.5], "subclaims": []},
+            "w1000-o0": {"claim": [0.6], "subclaims": []},
+        }
+    }
+    assert rule["fn"](record) == 0.6  # min(max 550 = 0.9, max 1000 = 0.6)
+    record["variants"]["w1000-o0"]["claim"] = [0.95]
+    assert rule["fn"](record) == 0.9
+    assert "consensus" in rule["rule"] and rule.get("stacked") is None
+    # C15 is not a feature of the stacked candidate (fixed before results).
+    assert "C15" not in factcg_v2_eval.STACK_FEATURES

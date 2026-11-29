@@ -2,7 +2,7 @@ name: Phase 1b DEV — FactCG v2 inference candidates (DEV-A)
 
 # FactCG v2, inference only (docs/benchmarks/PREREG-FACTCG-V2-INFERENCE.md): the same
 # pinned FactCG weights and input protocol, four windowings, a top-2 read, lexical retrieval, claim normalization and claim
-# splitting, scored once; fifteen fixed candidate rules are compared with the official
+# splitting, scored once; sixteen fixed candidate rules are compared with the official
 # rule on DEV-A only. Gold labels stay in the plan and evaluate jobs; shards never
 # receive the gold key. Aggregate-only output. No TEST split, no automatic trigger.
 

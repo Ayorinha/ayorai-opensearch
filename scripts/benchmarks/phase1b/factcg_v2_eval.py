@@ -38,7 +38,10 @@ from scripts.benchmarks.phase1b.common import (  # noqa: E402
     canonical_json,
     sha256_bytes,
 )
-from scripts.benchmarks.phase1b.error_analysis import crossfit_predictions  # noqa: E402
+from scripts.benchmarks.phase1b.error_analysis import (  # noqa: E402
+    MIN_CELL,
+    crossfit_predictions,
+)
 
 SCHEMA_VERSION = "phase1b-factcg-v2-eval-v1"
 PREREGISTRATION = Path("docs/benchmarks/PREREG-FACTCG-V2-INFERENCE.md")
@@ -152,6 +155,16 @@ CANDIDATES: dict[str, dict[str, Any]] = {
         "cost": 6.6,
         "fn": None,
         "stacked": True,
+    },
+    # Consensus against false positives: supported only if both the official windows and
+    # the 1,000-word windows support the claim. Threshold rule: identical to every other
+    # candidate (Calibration V2 Layer 1: per-cohort threshold maximizing balanced
+    # accuracy on the four training folds, ties to the lower threshold, applied to the
+    # held-out fold; same five folds). Fixed before any DEV result.
+    "C15": {
+        "rule": "consensus: min of C0 (550-word max) and C10 (1,000-word max)",
+        "cost": 2.0,
+        "fn": lambda r: min(_maxes(r)[0], max(r["variants"]["w1000-o0"]["claim"])),
     },
 }
 
@@ -288,6 +301,29 @@ def _cohort_ba(
     return result
 
 
+def _errors_by_cohort(
+    cohort_index: Mapping[str, Any], labels: Any, predictions: Any
+) -> dict[str, dict[str, Any]]:
+    """False positives and false negatives per cohort; small counts suppressed."""
+    import numpy as np
+
+    out = {}
+    for cohort, indices in cohort_index.items():
+        y, p = labels[indices], predictions[indices]
+        negatives, positives = int(np.sum(y == 0)), int(np.sum(y == 1))
+        fp = int(np.sum((y == 0) & (p == 1)))
+        fn = int(np.sum((y == 1) & (p == 0)))
+        out[cohort] = {
+            "not_supported": negatives,
+            "supported": positives,
+            "false_positive": fp if fp >= MIN_CELL else f"<{MIN_CELL}",
+            "false_negative": fn if fn >= MIN_CELL else f"<{MIN_CELL}",
+            "false_positive_rate": fp / negatives if negatives >= MIN_CELL else None,
+            "false_negative_rate": fn / positives if positives >= MIN_CELL else None,
+        }
+    return out
+
+
 def evaluate(
     records: Sequence[Mapping[str, Any]],
     gold: Mapping[str, int],
@@ -353,6 +389,7 @@ def evaluate(
             "relative_cost": spec["cost"],
             "macro_ba": float(np.mean(list(per_cohort.values()))),
             "ba_by_cohort": per_cohort,
+            "errors_by_cohort": _errors_by_cohort(cohort_index, y, predictions[name]),
             "auroc_all_cases": _auroc(labels, scores),
             "false_positive_rate": fp / negatives,
             "false_negative_rate": fn / positives,
