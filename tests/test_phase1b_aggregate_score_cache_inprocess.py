@@ -377,6 +377,7 @@ def test_score_cache_decryption_rejects_wrong_envelope_role() -> None:
     with pytest.raises(ValueError, match="not a DEV score cache"):
         score_cache.decrypt_score_cache(wrong_role, key=key)
 
+
 def _write_provenance_cache_pair(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -486,4 +487,3 @@ def test_score_cache_cli_rejects_source_code_mismatch_before_output(
         )
 
     assert not output.exists()
-
