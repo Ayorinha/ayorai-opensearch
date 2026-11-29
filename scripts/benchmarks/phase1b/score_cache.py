@@ -344,9 +344,17 @@ def run_e3_fixed_rule_ensemble(cache: dict[str, Any]) -> dict[str, Any]:
     return run_e3(cache)
 
 
+def run_error_analysis_v1(cache: dict[str, Any]) -> dict[str, Any]:
+    """Aggregate-only error diagnosis on DEV-A; see scripts/benchmarks/phase1b/error_analysis.py."""
+    from scripts.benchmarks.phase1b.error_analysis import run_error_analysis
+
+    return run_error_analysis(cache)
+
+
 EXPERIMENTS = {
     "replay-calibration-v2": replay_calibration_v2,
     "e3-fixed-rule-ensemble": run_e3_fixed_rule_ensemble,
+    "error-analysis-v1": run_error_analysis_v1,
 }
 
 
