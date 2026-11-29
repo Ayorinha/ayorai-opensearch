@@ -390,6 +390,17 @@ def run_records(
     return results
 
 
+def part_of(selected: Sequence[Any], part: int, parts: int) -> list[Any]:
+    """Cases ``part``, ``part + parts``, ``part + 2 * parts``... of a shard, in manifest order.
+
+    For a fixed ``parts`` the slices of ``part = 0..parts-1`` cover every case of the shard
+    exactly once.
+    """
+    if not 0 <= part < parts:
+        raise ValueError("part must be in [0, parts)")
+    return list(selected[part::parts])
+
+
 def _nltk() -> tuple[Callable[[str], list[str]], Callable[[str], int]]:
     from scripts.benchmarks.phase1b.nltk_resources import load_pin, prepare_runtime
     from scripts.benchmarks.phase1b.vendor_nltk import sent_tokenize, word_tokenize
@@ -421,7 +432,7 @@ def main() -> None:
     if sha256_file(args.dataset_path) != manifest.get("inference_dataset_sha256"):
         raise ValueError("inference-only DEV dataset SHA-256 does not match the manifest")
     selected = select_shard(manifest, load_records(args.dataset_path), args.shard_id)
-    selected = selected[args.part :: args.parts]
+    selected = part_of(selected, args.part, args.parts)
     sent_tokenize, count_words = _nltk()
     scorer = FactCGScorer()
     costs: dict[str, dict[str, Any]] = {}

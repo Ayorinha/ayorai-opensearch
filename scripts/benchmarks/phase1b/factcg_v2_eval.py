@@ -772,6 +772,8 @@ def _dev_a(
 ) -> tuple[dict[str, Mapping[str, Any]], dict[str, str], str, dict[str, str], dict[str, Any]]:
     """Index the records, split DEV-A/DEV-B and check the control against the official run."""
     by_id = {record["record_id"]: record for record in records}
+    if len(by_id) != len(records):
+        raise ValueError("a DEV case appears more than once in the v2 records")
     if set(by_id) != set(gold):
         raise ValueError("v2 records and gold labels must cover the same DEV records")
     all_ids = sorted(by_id)
@@ -950,11 +952,60 @@ def _require_approved_preregistration() -> None:
         raise SystemExit("preregistration is not approved by the maintainer; refusing to run")
 
 
+def check_part_coverage(
+    packages: Sequence[Mapping[str, Any]],
+    manifest: Mapping[str, Any],
+    parts_per_shard: int,
+    expected_parts: int,
+) -> None:
+    """The v2 parts are exactly the declared split of the verified DEV manifest.
+
+    Every manifest shard is split into ``parts_per_shard`` parts, each present once, and
+    part ``k`` of a shard holds exactly ``part_of(<manifest cases of the shard>, k, P)``,
+    in manifest order. This rules out missing, repeated or swapped parts, any other
+    decomposition with the same total (for example 62 x 4 instead of 31 x 8), cases
+    outside the manifest and cases counted twice.
+    """
+    from scripts.benchmarks.phase1b.factcg_v2 import part_of
+
+    body = {key: value for key, value in manifest.items() if key != "manifest_sha256"}
+    if manifest.get("manifest_sha256") != sha256_bytes(canonical_json(body)):
+        raise ValueError("DEV manifest digest verification failed")
+    shards = {str(shard["shard_id"]): list(shard["record_ids"]) for shard in manifest["shards"]}
+    if len(shards) * parts_per_shard != expected_parts:
+        raise ValueError(
+            f"{len(shards)} manifest shards x {parts_per_shard} parts is not {expected_parts}"
+        )
+    seen: set[tuple[str, int]] = set()
+    for package in packages:
+        if int(package["parts"]) != parts_per_shard:
+            raise ValueError(f"a v2 part declares {package['parts']} parts per shard")
+        if package.get("dataset_revision") != manifest.get("dataset_revision"):
+            raise ValueError("a v2 part was produced from another dataset revision")
+        shard, part = str(package["shard_id"]), int(package["part"])
+        if shard not in shards:
+            raise ValueError(f"shard {shard} is not in the DEV manifest")
+        if (shard, part) in seen:
+            raise ValueError(f"shard {shard} part {part} is present more than once")
+        seen.add((shard, part))
+        cases = [record["record_id"] for record in package["records"]]
+        if cases != part_of(shards[shard], part, parts_per_shard):
+            raise ValueError(f"shard {shard} part {part} does not hold its manifest cases")
+    missing = len(shards) * parts_per_shard - len(seen)
+    if missing:
+        raise ValueError(f"{missing} v2 parts are missing")
+    ids = [record["record_id"] for package in packages for record in package["records"]]
+    if len(ids) != len(set(ids)):
+        raise ValueError("a DEV case appears in more than one v2 part")
+
+
 def load_inputs(
     encrypted_dir: Path,
     gold_labels: Path,
     official_score_cache: Path | None,
     expected_parts: int,
+    manifest_path: Path,
+    parts_per_shard: int,
 ) -> tuple[list[dict[str, Any]], dict[str, int], dict[str, float] | None, list[dict[str, Any]]]:
     """Decrypt the v2 parts, the gold labels and the official scores (protected job only)."""
     from scripts.benchmarks.phase1b.encrypt_artifact import decode_key, decrypt_bytes
@@ -972,12 +1023,16 @@ def load_inputs(
         raise ValueError(f"expected {expected_parts} encrypted parts, found {len(paths)}")
     records: list[dict[str, Any]] = []
     costs: list[dict[str, Any]] = []
+    packages = []
     for path in paths:
         package = json.loads(decrypt_bytes(json.loads(path.read_text()), key=score_key))
         if package.get("schema_version") != "phase1b-factcg-v2-private-v1":
             raise ValueError("unexpected v2 package schema")
+        packages.append(package)
         records.extend(package["records"])
         costs.append({key: value for key, value in package.items() if key != "records"})
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    check_part_coverage(packages, manifest, parts_per_shard, expected_parts)
     labels = decrypt_gold_label_cache(json.loads(gold_labels.read_text()), key=gold_key)
     gold = {row["record_id"]: int(row["gold"] == "SUPPORTED") for row in labels["records"]}
     official = None
@@ -995,11 +1050,18 @@ def main() -> None:
     parser.add_argument("--gold-labels", required=True, type=Path)
     parser.add_argument("--official-score-cache", type=Path)
     parser.add_argument("--expected-parts", required=True, type=int)
+    parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--parts-per-shard", required=True, type=int)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     _require_approved_preregistration()
     records, gold, official, costs = load_inputs(
-        args.encrypted_dir, args.gold_labels, args.official_score_cache, args.expected_parts
+        args.encrypted_dir,
+        args.gold_labels,
+        args.official_score_cache,
+        args.expected_parts,
+        args.manifest,
+        args.parts_per_shard,
     )
     report = evaluate(records, gold, official, costs)
     args.output.parent.mkdir(parents=True, exist_ok=True)
