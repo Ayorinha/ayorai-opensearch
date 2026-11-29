@@ -5,6 +5,8 @@ name: Phase 1b DEV — FactCG v2 inference candidates (DEV-A)
 # splitting, scored once; sixteen fixed candidate rules are compared with the official
 # rule on DEV-A only. Gold labels stay in the plan and evaluate jobs; shards never
 # receive the gold key. Aggregate-only output. No TEST split, no automatic trigger.
+# The single DEV-B confirmation is a separate dispatch (phase1b-dev-factcg-v2-confirm.yml)
+# that must run within the 7-day retention of the encrypted v2 parts.
 
 on:
   workflow_dispatch:
@@ -385,6 +387,9 @@ jobs:
           serialized = json.dumps(report, sort_keys=True)
           assert report["partition"] == "DEV-A cross-fitted"
           assert report["control_check"]["matches_official"] is True
+          assert report["latency_and_memory"]["parts"] == 124
+          assert report["latency_and_memory"]["cases"] == 30365
+          assert (report["frozen_for_dev_b"] is None) == (report["nominated_for_dev_b"] is None)
           assert report["instance_level_output_published"] is False
           assert "record_id" not in serialized
           assert "records" not in serialized

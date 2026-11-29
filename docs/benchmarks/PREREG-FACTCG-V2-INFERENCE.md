@@ -2,10 +2,10 @@
 
 Revisão por ferramenta automatizada, publicada pelo mantenedor.
 
-**Estado:** PROPOSTA — aguarda aprovação do mantenedor. O workflow `phase1b-dev-factcg-v2.yml` recusa rodar enquanto esta linha não for substituída pela linha de aprovação definida em `scripts/benchmarks/phase1b/factcg_v2_eval.py`.
+**Estado:** PROPOSTA — aguarda aprovação do mantenedor. Os workflows `phase1b-dev-factcg-v2.yml` e `phase1b-dev-factcg-v2-confirm.yml` recusam rodar enquanto esta linha não for substituída pela linha de aprovação definida em `scripts/benchmarks/phase1b/factcg_v2_eval.py`.
 
 **Data:** 2026-11-29
-**Natureza:** seleção exploratória no DEV-A. Confirmação, se houver candidata, só numa execução única no DEV-B, autorizada à parte. TEST não é lido.
+**Natureza:** seleção exploratória no DEV-A. Confirmação, se houver candidata, só numa execução única no DEV-B, autorizada à parte e definida na seção 6. TEST não é lido.
 
 ## 1. Motivação
 
@@ -59,7 +59,6 @@ Nada é treinado. Judge, Golden, RGC e thresholds de produção não são tocado
 | C12 | máximo entre C0 e C11 | 1,3 |
 | C13 | blocos oficiais, máximo, afirmação sem marcas de citação | 1,1 |
 | C14 | combinação logística das leituras do FactCG (C0, C1, C2, C3, C4, C7, C10, C11 e C13, em logits), com L2 = 1 e cross-fitting aninhado: cada dobra é pontuada por um modelo e por limiares que nunca a viram | 6,6 |
-
 | C15 | **consenso contra falsos positivos:** menor valor entre C0 (máximo nos blocos de 550 palavras) e C10 (máximo nos blocos de 1.000 palavras). A afirmação só é aceita se as duas leituras a apoiarem. Não entra como variável do C14 | 2,0 |
 
 **Limiar de todas as candidatas, inclusive C15 (fixado antes da avaliação):**
@@ -74,8 +73,26 @@ Não há escolha de candidata, leitura ou limiar específica por dataset além d
 
 ## 5. Métrica e regra de decisão
 
-- **Métrica:** acurácia balanceada macro no DEV-A, com limiares por coorte e cross-fitting em 5 dobras, idênticos à Camada 1 da Calibration V2.
-- **Também reportados, para cada candidata:** AUROC (sem limiar), taxas gerais de falso positivo e de falso negativo, acurácia balanceada por coorte e **falsos positivos e falsos negativos por dataset** (contagens e taxas; contagens menores que 5 ficam ocultas).
+- **Métrica de decisão:** acurácia balanceada macro no DEV-A (média dos 11 datasets), com limiares por coorte e cross-fitting em 5 dobras, idênticos à Camada 1 da Calibration V2.
+- **Referência:** o C0 usa as mesmas pontuações, a mesma partição e as mesmas dobras da execução completa `46191173647`, cuja acurácia balanceada macro no DEV-A foi **75,62%**. O relatório mostra a diferença entre o C0 e esse valor.
+- **Também reportadas, para cada candidata, sem efeito na decisão:**
+  - **Gerais e por dataset:**
+    - acurácia convencional e acurácia balanceada;
+    - Precision, Recall e F1, com SUPPORTED como classe positiva e também com NOT SUPPORTED (a alucinação) como classe positiva;
+    - F1 macro e AUROC.
+  - **Calibração (ECE):** o ECE adaptativo de 15 faixas, o mesmo da Calibration V2, mais Brier e log-loss, sobre probabilidades IVAP com cross-fitting nas mesmas 5 dobras. As notas brutas não são probabilidades; o ECE delas não seria interpretável. No C14, o calibrador de cada dobra é ajustado só nas notas internas das outras 4, como os limiares.
+  - **Erros:** taxas gerais de falso positivo e de falso negativo, e **falsos positivos e falsos negativos por dataset** (contagens e taxas; contagens menores que 5 ficam ocultas).
+  - **Intervalos de confiança de 95%,** calculados nas mesmas réplicas do bootstrap da decisão:
+    - da acurácia balanceada macro;
+    - da acurácia balanceada e da acurácia por dataset;
+    - do ganho por dataset sobre o C0.
+
+    São descritivos: sem correção de multiplicidade e sem efeito na decisão.
+  - **Latência e memória medidas:**
+    - **por leitura:** pares lidos por caso, milissegundos de modelo por caso, tokens por par, maior entrada e pico de memória residente;
+    - **por candidata:** a soma das leituras que ela usa e o custo medido em relação ao C0.
+
+    O desempate continua sendo pelo custo pré-registrado da tabela acima, que é fixo.
 - **Comparação:** bootstrap pareado contra C0, estratificado por coorte, com 10.000 réplicas e semente 20261129.
 - **Correção de multiplicidade (Bonferroni):** são 15 comparações com o controle (C1 a C15). Para manter o erro de família em 5%, o intervalo usado na decisão tem nível 1 − 0,05/15 ≈ 99,67%, com percentis de 0,167% e 99,833%. O IC95% sem correção também é reportado, só como informação.
 - **Uma candidata qualifica se cumprir as três condições:**
@@ -85,18 +102,53 @@ Não há escolha de candidata, leitura ou limiar específica por dataset além d
 - **Escolha entre as que qualificam:** a de maior acurácia balanceada. Diferença menor que 0,2 ponto conta como empate, decidido pelo menor custo e depois pelo id.
 - **Resultado:** a escolhida é só **indicada** para uma confirmação única no DEV-B. Se nenhuma qualificar, o resultado é registrado como negativo e o FactCG oficial continua.
 
-## 6. Execução
+## 6. Confirmação única no DEV-B (fixada antes da execução no DEV-A)
 
-124 jobs: 31 shards × 4 partes, cada parte com até 4 horas, no máximo 20 em paralelo.
+- **Quando:** só se o DEV-A indicar uma candidata, e só com autorização à parte do mantenedor. Se nenhuma qualificar, não há confirmação.
+- **O que vai:** só a candidata indicada, comparada com o C0. Nenhuma outra candidata é avaliada no DEV-B.
+- **O que fica congelado no DEV-A inteiro, antes de qualquer leitura do DEV-B:**
+  - os limiares por coorte da candidata e do C0, pela mesma regra da Camada 1;
+  - no C14, os 10 coeficientes, ajustados em todo o DEV-A, com os limiares ajustados nas notas aninhadas fora da dobra do DEV-A;
+  - o calibrador IVAP usado no ECE.
 
-## 7. Checagens obrigatórias
+  Os limiares e os coeficientes ficam gravados no relatório do DEV-A, com hash.
+- **Sem ajuste, sem seleção, sem nova inferência:**
+  - a confirmação reusa as notas cifradas da própria execução do DEV-A;
+  - ela recalcula os parâmetros a partir dos dados do DEV-A e para se eles diferirem dos gravados (tolerância 1e-9);
+  - nada é ajustado com dados do DEV-B.
+- **Métricas:** as mesmas da seção 5, no DEV-B.
+- **Regra de confirmação:**
+  - bootstrap pareado, estratificado por coorte, com 10.000 réplicas e semente 20261129;
+  - a candidata é **confirmada** se o limite inferior unilateral de 95% do ganho em acurácia balanceada macro sobre o C0 for maior que zero e se nenhum dataset cair mais de 3 pontos;
+  - é uma única comparação, sem correção de multiplicidade.
+- **Resultado oficial:** o ganho medido no DEV-B é a estimativa oficial. O ganho do DEV-A é otimista por construção, pois foi usado na seleção.
+- **Travas do workflow `phase1b-dev-factcg-v2-confirm.yml`:**
+  - roda uma única vez: recusa rodar se já houver uma confirmação concluída com sucesso;
+  - roda só na `main`, com aprovação no Environment;
+  - recusa rodar se o pré-registro, o código de inferência e avaliação ou os workflows mudaram desde a execução do DEV-A;
+  - verifica o hash do relatório do DEV-A.
+- **Prazo:** precisa rodar dentro dos 7 dias de retenção das notas cifradas. Depois disso, seria preciso refazer a inferência.
+- **Mesmo confirmada,** a candidata não muda nada em produção sem decisão separada do mantenedor.
 
-- O C0 precisa reproduzir as pontuações oficiais da execução completa `46191173647`, com diferença máxima de 1e-4. Se não reproduzir, a execução para.
-- Na CI, em texto sintético, o C0 precisa reproduzir o executor oficial com diferença máxima de 1e-5 (`factcg_v2_smoke.py`).
-- Saída só com agregados; o gold fica nos jobs `plan` e `evaluate`.
+## 7. Execução
 
-## 8. Limitações conhecidas
+124 jobs: 31 shards × 4 partes, cada parte com até 4 horas, no máximo 20 em paralelo. A confirmação no DEV-B é um único job, sem inferência.
+
+## 8. Checagens obrigatórias
+
+- O C0 precisa reproduzir as pontuações oficiais da execução completa `46191173647`, com diferença máxima de 1e-4. Se não reproduzir, a execução para. Vale também na confirmação.
+- Na CI, em texto sintético:
+  - o C0 precisa reproduzir o executor oficial com diferença máxima de 1e-5 (`factcg_v2_smoke.py`);
+  - toda leitura precisa ter custo medido.
+- A IVAP rápida usada aqui é testada contra a implementação de referência da Calibration V2: mesmo resultado.
+- Saída só com agregados; o gold fica nos jobs `plan`, `evaluate` e `confirm`.
+
+## 9. Limitações conhecidas
 
 - Dezesseis candidatas no mesmo DEV-A aumentam a chance de um ganho por acaso. A correção de Bonferroni controla isso no DEV-A, de forma conservadora, e a confirmação única no DEV-B continua obrigatória.
 - Os 42% de erros compartilhados provavelmente não melhoram por inferência.
 - A melhoria esperada [HIPÓTESE] é de +0,5 a +2 pontos.
+- **Latência e memória** são medidas em runners de CPU compartilhados, que têm ruído. Elas indicam a ordem de grandeza, não um SLO.
+  - O tempo de um par é sua fração do lote.
+  - A memória inclui os pesos do modelo e vale para o lote inteiro em que a leitura aparece.
+- Os intervalos por dataset não têm correção de multiplicidade.

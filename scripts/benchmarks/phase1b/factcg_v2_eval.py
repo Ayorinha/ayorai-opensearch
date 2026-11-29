@@ -12,7 +12,12 @@ result was seen. Each is evaluated exactly like Calibration V2 Layer 1 (DEV-A,
 per-cohort thresholds, 5-fold cross-fit) and compared with the control (official
 chunking, max over windows) by a paired, cohort-stratified bootstrap. DEV-B and TEST are
 not read. The decision rule only nominates a candidate for a later, separately
-authorized single confirmation on DEV-B.
+authorized single confirmation on DEV-B (``factcg_v2_confirm``), whose thresholds and
+coefficients are frozen here, on the whole of DEV-A.
+
+Reported besides the decision metric, never used to decide: accuracy, precision, recall
+and F1 of both classes, AUROC, ECE of cross-fitted IVAP probabilities, per-dataset
+results with bootstrap intervals, and the measured latency and memory of each reading.
 """
 
 from __future__ import annotations
@@ -22,7 +27,7 @@ import json
 import math
 import os
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +38,9 @@ if str(ROOT) not in sys.path:
 from scripts.benchmarks.phase1b.calibration import calibrate_by_cohort  # noqa: E402
 from scripts.benchmarks.phase1b.calibration_v2 import crossfit_folds, split_dev_a_b  # noqa: E402
 from scripts.benchmarks.phase1b.calibration_v2.aggregate import COHORTS  # noqa: E402
+from scripts.benchmarks.phase1b.calibration_v2.prob_metrics import (  # noqa: E402
+    probabilistic_metrics,
+)
 from scripts.benchmarks.phase1b.common import (  # noqa: E402
     atomic_write_bytes,
     canonical_json,
@@ -43,7 +51,7 @@ from scripts.benchmarks.phase1b.error_analysis import (  # noqa: E402
     crossfit_predictions,
 )
 
-SCHEMA_VERSION = "phase1b-factcg-v2-eval-v1"
+SCHEMA_VERSION = "phase1b-factcg-v2-eval-v2"
 PREREGISTRATION = Path("docs/benchmarks/PREREG-FACTCG-V2-INFERENCE.md")
 APPROVAL_LINE = "**Estado:** APROVADO pelo mantenedor"
 CONTROL = "C0"
@@ -180,6 +188,59 @@ STACK_FEATURES: tuple[str, ...] = ("C0", "C1", "C2", "C3", "C4", "C7", "C10", "C
 STACK_L2 = 1.0
 SHRINK_PSEUDO_COUNT = 500
 
+# Readings (see factcg_v2.run_records) each candidate needs; used only to report cost.
+_W550, _W300, _W150, _W1000 = "w550-o0", "w300-o1", "w150-o1", "w1000-o0"
+READINGS: dict[str, tuple[str, ...]] = {
+    "C0": (_W550,),
+    "C1": (_W300,),
+    "C2": (_W150,),
+    "C3": (_W550,),
+    "C4": (_W150, "top2_w150"),
+    "C5": (_W550, _W300, _W150),
+    "C6": (_W550, _W300, _W150),
+    "C7": (_W550, f"{_W550}+subclaims"),
+    "C8": (_W550, _W150, "top2_w150"),
+    "C9": (_W550, _W300, _W150, "top2_w150"),
+    "C10": (_W1000,),
+    "C11": ("retrieval",),
+    "C12": (_W550, "retrieval"),
+    "C13": (_W550, "normalized_w550"),
+    "C14": (
+        _W550,
+        _W300,
+        _W150,
+        _W1000,
+        f"{_W550}+subclaims",
+        "top2_w150",
+        "retrieval",
+        "normalized_w550",
+    ),
+    "C15": (_W550, _W1000),
+}
+
+# The baseline the control must match: Calibration V2 Layer 1 macro balanced accuracy
+# of FactCG on DEV-A in the full DEV run, as reported (percent, two decimals).
+BASELINE_SOURCE = "full DEV run 46191173647, Calibration V2 Layer 1, FactCG, DEV-A"
+BASELINE_DEV_A_MACRO_BA = 0.7562
+
+METRIC_DEFINITIONS = {
+    "macro_ba": "mean over the 11 datasets of balanced accuracy (decision metric)",
+    "accuracy": "share of correct decisions (conventional accuracy)",
+    "supported": "precision, recall and F1 with SUPPORTED as the positive class",
+    "not_supported": "precision, recall and F1 with NOT SUPPORTED as the positive class",
+    "auroc": "area under the ROC curve of the raw candidate score (no threshold)",
+    "ece_ivap": (
+        "adaptive expected calibration error (15 equal-count bins, as Calibration V2) of "
+        "cross-fitted IVAP probabilities; raw candidate scores are not probabilities"
+    ),
+    "false_positive": "NOT SUPPORTED claim accepted; counts below 5 are suppressed",
+    "false_negative": "SUPPORTED claim rejected; counts below 5 are suppressed",
+    "intervals": (
+        "percentile intervals of the paired cohort-stratified bootstrap "
+        "(10,000 replicates); per-dataset intervals are descriptive, not decision rules"
+    ),
+}
+
 
 def _fit_logistic(x: Any, y: Any) -> Any:
     """L2-regularized logistic regression by Newton steps (intercept not penalized)."""
@@ -211,8 +272,13 @@ def stacked_crossfit(
     cohorts: Sequence[str],
     labels: Sequence[int],
     features: Any,
-) -> tuple[list[float], list[int]]:
-    """Nested cross-fit: each fold is scored by a model and thresholds that never saw it."""
+) -> tuple[list[float], list[int], list[float]]:
+    """Nested cross-fit: each fold is scored by a model and thresholds that never saw it.
+
+    Returns the out-of-fold scores, the out-of-fold predictions and the out-of-fold IVAP
+    probabilities. The IVAP calibrator of a fold is fitted, like its thresholds, on the
+    inner out-of-fold scores of the other four folds only.
+    """
     import numpy as np
 
     folds, limitations = crossfit_folds(ids, cohorts, labels)
@@ -222,6 +288,7 @@ def stacked_crossfit(
     y = np.array(labels, dtype=float)
     scores = np.zeros(len(ids))
     predictions = np.zeros(len(ids), dtype=int)
+    calibrated = np.zeros(len(ids))
     for outer in sorted(set(folds.values())):
         train = np.where(fold_of != outer)[0]
         test = np.where(fold_of == outer)[0]
@@ -240,7 +307,12 @@ def stacked_crossfit(
         )
         for i in test:
             predictions[i] = int(scores[i] > thresholds[cohorts[i]])
-    return [float(v) for v in scores], [int(v) for v in predictions]
+        calibrated[test] = ivap_fast(inner_scores[train], y[train].astype(int), scores[test])["p"]
+    return (
+        [float(v) for v in scores],
+        [int(v) for v in predictions],
+        [float(v) for v in calibrated],
+    )
 
 
 def shrunk_threshold_crossfit(
@@ -269,6 +341,92 @@ def shrunk_threshold_crossfit(
             threshold = weight * per_cohort[cohorts[i]] + (1 - weight) * pooled
             predictions[i] = int(scores[i] > threshold)
     return predictions
+
+
+def ivap_fast(
+    calibration_scores: Sequence[float],
+    calibration_labels: Sequence[int],
+    query_scores: Sequence[float],
+) -> dict[str, Any]:
+    """Exact IVAP (same result as ``venn_abers_reference``), without one PAVA per query.
+
+    PAVA only ever merges blocks, so the isotonic fit of the calibration scores plus one
+    query keeps the blocks of the prefix fit to its left and of the suffix fit to its
+    right; only the block holding the query grows by absorbing adjacent violating
+    blocks. Prefix and suffix fits are kept as persistent stacks, so each query costs
+    the merges it causes. Ties pool with the calibration score, as in the reference.
+    """
+    import numpy as np
+
+    scores = np.asarray(calibration_scores, dtype=np.float64)
+    labels = np.asarray(calibration_labels, dtype=np.float64)
+    queries = np.asarray(query_scores, dtype=np.float64)
+    unique, inverse = np.unique(scores, return_inverse=True)
+    weights = np.bincount(inverse).astype(np.float64).tolist()
+    sums = np.bincount(inverse, weights=labels).astype(np.float64).tolist()
+    m = len(unique)
+
+    def stacks(order: Sequence[int], violates: Callable[[float, float], bool]) -> tuple:
+        node_w: list[float] = []
+        node_s: list[float] = []
+        node_prev: list[int] = []
+        tops = [-1]
+        top = -1
+        for k in order:
+            w, t = weights[k], sums[k]
+            while top >= 0 and violates(node_s[top] / node_w[top], t / w):
+                w += node_w[top]
+                t += node_s[top]
+                top = node_prev[top]
+            node_w.append(w)
+            node_s.append(t)
+            node_prev.append(top)
+            top = len(node_w) - 1
+            tops.append(top)
+        return node_w, node_s, node_prev, tops
+
+    lw, ls, lp, left_tops = stacks(range(m), lambda block, new: block > new)
+    rw, rs, rp, right_tops = stacks(range(m - 1, -1, -1), lambda block, new: block < new)
+
+    def right_top(start: int) -> int:  # suffix fit of unique points start..m-1
+        return right_tops[m - start]
+
+    def fitted(query: float, pseudo: float) -> float:
+        position = int(np.searchsorted(unique, query))
+        if position < m and unique[position] == query:
+            w, t = weights[position] + 1.0, sums[position] + pseudo
+            left, right = left_tops[position], right_top(position + 1)
+        else:
+            w, t = 1.0, pseudo
+            left, right = left_tops[position], right_top(position)
+        changed = True
+        while changed:
+            changed = False
+            while left >= 0 and ls[left] / lw[left] > t / w:
+                w, t, left, changed = w + lw[left], t + ls[left], lp[left], True
+            while right >= 0 and rs[right] / rw[right] < t / w:
+                w, t, right, changed = w + rw[right], t + rs[right], rp[right], True
+        return t / w
+
+    p0 = np.array([fitted(float(q), 0.0) for q in queries])
+    p1 = np.array([fitted(float(q), 1.0) for q in queries])
+    return {"p0": p0, "p1": p1, "p": p1 / (1.0 - p0 + p1)}
+
+
+def ivap_fast_crossfit(
+    scores: Sequence[float], labels: Sequence[int], folds: Sequence[int]
+) -> list[float]:
+    """Out-of-fold IVAP probabilities; each fold is calibrated on the other folds only."""
+    import numpy as np
+
+    s, y, f = np.asarray(scores, dtype=float), np.asarray(labels), np.asarray(folds)
+    out = np.full(len(s), np.nan)
+    for fold in np.unique(f):
+        held = f == fold
+        out[held] = ivap_fast(s[~held], y[~held], s[held])["p"]
+    if np.isnan(out).any():
+        raise ArithmeticError("IVAP cross-fit did not cover every case")
+    return [float(v) for v in out]
 
 
 def _auroc(labels: Sequence[int], scores: Sequence[float]) -> float | None:
@@ -326,13 +484,293 @@ def _errors_by_cohort(
     return out
 
 
-def evaluate(
+def _ratio(numerator: int, denominator: int) -> float | None:
+    return numerator / denominator if denominator else None
+
+
+def _f1(precision: float | None, recall: float | None) -> float | None:
+    if precision is None or recall is None:
+        return None
+    return 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+
+
+def classification_metrics(labels: Any, predictions: Any) -> dict[str, Any]:
+    """Accuracy, balanced accuracy and precision, recall and F1 of both classes.
+
+    "supported" treats SUPPORTED as the positive class; "not_supported" treats NOT
+    SUPPORTED (the hallucination) as the positive class.
+    """
+    import numpy as np
+
+    y, p = np.asarray(labels), np.asarray(predictions)
+    tp = int(np.sum((y == 1) & (p == 1)))
+    tn = int(np.sum((y == 0) & (p == 0)))
+    fp = int(np.sum((y == 0) & (p == 1)))
+    fn = int(np.sum((y == 1) & (p == 0)))
+    out: dict[str, Any] = {"n": int(len(y)), "accuracy": _ratio(tp + tn, len(y))}
+    for name, hit, false_alarm, miss in (
+        ("supported", tp, fp, fn),
+        ("not_supported", tn, fn, fp),
+    ):
+        precision = _ratio(hit, hit + false_alarm)
+        recall = _ratio(hit, hit + miss)
+        out[name] = {"precision": precision, "recall": recall, "f1": _f1(precision, recall)}
+    recalls = [out["supported"]["recall"], out["not_supported"]["recall"]]
+    out["balanced_accuracy"] = None if None in recalls else (recalls[0] + recalls[1]) / 2
+    f1s = [out["supported"]["f1"], out["not_supported"]["f1"]]
+    out["macro_f1"] = None if None in f1s else (f1s[0] + f1s[1]) / 2
+    return out
+
+
+def probability_metrics(probabilities: Sequence[float], labels: Sequence[int]) -> dict[str, Any]:
+    """ECE (adaptive, 15 bins, as Calibration V2), Brier, log-loss and AUPRC; no bins."""
+    metrics = probabilistic_metrics(probabilities, labels)
+    keys = ("ece", "brier_score", "log_loss", "auprc", "auroc", "ece_bins_empty")
+    return {key: metrics[key] for key in keys}
+
+
+def _mean_defined(values: Sequence[float | None]) -> float | None:
+    defined = [v for v in values if v is not None and not math.isnan(v)]
+    return sum(defined) / len(defined) if len(defined) == len(values) else None
+
+
+def _interval(values: Any, alpha: float) -> list[float]:
+    """Percentile interval of bootstrap replicates (same index rule for every interval)."""
+    import numpy as np
+
+    ordered = np.sort(np.asarray(values, dtype=float))
+    n = len(ordered)
+    return [float(ordered[int(alpha / 2 * n)]), float(ordered[int((1 - alpha / 2) * n) - 1])]
+
+
+def stratified_bootstrap(
+    cohort_index: Mapping[str, Any], labels: Any, prediction_matrix: Any, replicates: int, seed: int
+) -> tuple[Any, Any]:
+    """Balanced accuracy and accuracy per replicate, candidate and cohort.
+
+    Every candidate is evaluated on the same cohort-stratified resamples (paired). The
+    random stream is drawn replicate by replicate and cohort by cohort in ``COHORTS``
+    order.
+    """
+    import numpy as np
+
+    ba = np.empty((replicates, prediction_matrix.shape[0], len(cohort_index)))
+    accuracy = np.empty_like(ba)
+    rng = np.random.default_rng(seed)
+    for r in range(replicates):
+        for c, indices in enumerate(cohort_index.values()):
+            idx = indices[rng.integers(0, len(indices), len(indices))]
+            y = labels[idx]
+            p = prediction_matrix[:, idx]
+            positive = y == 1
+            tpr = p[:, positive].mean(axis=1) if positive.any() else np.nan
+            tnr = 1 - p[:, ~positive].mean(axis=1) if (~positive).any() else np.nan
+            ba[r, :, c] = (tpr + tnr) / 2
+            accuracy[r, :, c] = (p == y).mean(axis=1)
+    return ba, accuracy
+
+
+def _stack_matrix(by_id: Mapping[str, Mapping[str, Any]], ids: Sequence[str]) -> Any:
+    import numpy as np
+
+    return np.array([[_logit(CANDIDATES[f]["fn"](by_id[i])) for f in STACK_FEATURES] for i in ids])
+
+
+def candidate_scores_for(
+    name: str, by_id: Mapping[str, Mapping[str, Any]], ids: Sequence[str], frozen: Any = None
+) -> list[float]:
+    """Raw candidate scores; the stacked candidate needs its frozen weights."""
+    if CANDIDATES[name].get("stacked"):
+        import numpy as np
+
+        weights = np.asarray(frozen["stack_weights"], dtype=float)
+        return [float(v) for v in _predict_logistic(weights, _stack_matrix(by_id, ids))]
+    return [float(CANDIDATES[name]["fn"](by_id[i])) for i in ids]
+
+
+def freeze_candidate(
+    name: str,
+    by_id: Mapping[str, Mapping[str, Any]],
+    ids: Sequence[str],
+    cohorts: Sequence[str],
+    labels: Sequence[int],
+    out_of_fold_scores: Sequence[float],
+) -> dict[str, Any]:
+    """Every parameter the DEV-B confirmation applies, fitted once on the whole of DEV-A.
+
+    Thresholds: Calibration V2 Layer 1 rule on all DEV-A cases. For the stacked
+    candidate the coefficients are fitted on all DEV-A cases and the thresholds on its
+    nested out-of-fold DEV-A scores (the score distribution of unseen cases).
+    """
+    import numpy as np
+
+    frozen: dict[str, Any] = {"candidate": name, "rule": CANDIDATES[name]["rule"]}
+    if CANDIDATES[name].get("stacked"):
+        weights = _fit_logistic(_stack_matrix(by_id, ids), np.array(labels, dtype=float))
+        frozen["stack_features"] = list(STACK_FEATURES)
+        frozen["stack_l2"] = STACK_L2
+        frozen["stack_weights"] = [float(w) for w in weights]
+        threshold_scores = list(out_of_fold_scores)
+        frozen["threshold_scores"] = "nested out-of-fold DEV-A scores"
+    else:
+        frozen["stack_weights"] = None
+        threshold_scores = candidate_scores_for(name, by_id, ids)
+        frozen["threshold_scores"] = "DEV-A scores"
+    frozen["thresholds"] = calibrate_by_cohort(threshold_scores, labels, cohorts)
+    frozen["ivap_calibration"] = "fitted on the same DEV-A scores and gold labels"
+    return frozen
+
+
+def calibration_scores_for(
+    frozen: Mapping[str, Any],
+    by_id: Mapping[str, Mapping[str, Any]],
+    ids: Sequence[str],
+    cohorts: Sequence[str],
+    labels: Sequence[int],
+) -> list[float]:
+    """The DEV-A scores the frozen thresholds and the IVAP calibrator are fitted on."""
+    if CANDIDATES[frozen["candidate"]].get("stacked"):
+        scores, _, _ = stacked_crossfit(ids, cohorts, labels, _stack_matrix(by_id, ids))
+        return scores
+    return candidate_scores_for(frozen["candidate"], by_id, ids)
+
+
+def latency_and_memory(cost_packages: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Measured cost per reading and per candidate (all DEV cases; no labels involved)."""
+    from scripts.benchmarks.phase1b.factcg_v2 import merge_costs
+
+    readings: dict[str, dict[str, Any]] = {}
+    for package in cost_packages:
+        merge_costs(readings, package["reading_costs"])
+    cases = sum(int(package["case_count"]) for package in cost_packages)
+
+    def peak(field: str) -> float | None:
+        values = [package.get(field) for package in cost_packages]
+        defined = [v for v in values if v is not None]
+        return max(defined) if defined else None
+
+    per_reading = {
+        name: {
+            "pairs": row["pairs"],
+            "pairs_per_case": row["pairs"] / cases,
+            "model_ms_per_case": 1000 * row["model_seconds"] / cases,
+            "input_tokens_per_pair": row["input_tokens_total"] / row["pairs"],
+            "input_tokens_max": row["input_tokens_max"],
+            "peak_rss_mb": row["peak_rss_mb"],
+        }
+        for name, row in sorted(readings.items())
+    }
+    control_seconds = sum(readings[r]["model_seconds"] for r in READINGS[CONTROL] if r in readings)
+    per_candidate = {}
+    for name, needed in READINGS.items():
+        used = [readings[r] for r in needed if r in readings]
+        seconds = sum(row["model_seconds"] for row in used)
+        peaks = [row["peak_rss_mb"] for row in used if row["peak_rss_mb"] is not None]
+        per_candidate[name] = {
+            "readings": list(needed),
+            "model_ms_per_case": 1000 * seconds / cases,
+            "pairs_per_case": sum(row["pairs"] for row in used) / cases,
+            "measured_cost_relative_to_control": seconds / control_seconds
+            if control_seconds
+            else None,
+            "preregistered_relative_cost": CANDIDATES[name]["cost"],
+            "peak_rss_mb": max(peaks) if peaks else None,
+        }
+    return {
+        "nature": (
+            "measured on the GitHub-hosted CPU runners of the inference jobs, batch size 4, "
+            "fp32; a pair's time is its share of its length-sorted batch; peak resident "
+            "memory is the largest process resident set after a batch holding the reading "
+            "and includes the model weights; the preregistered cost alone breaks ties"
+        ),
+        "cases": cases,
+        "parts": len(cost_packages),
+        "wall_seconds_total": sum(float(p.get("total_seconds", 0.0)) for p in cost_packages),
+        "model_loaded_rss_mb_max": peak("model_loaded_rss_mb"),
+        "process_peak_rss_mb_max": peak("peak_rss_mb"),
+        "by_reading": per_reading,
+        "by_candidate": per_candidate,
+    }
+
+
+def candidate_metrics(
+    cohort_index: Mapping[str, Any],
+    labels: Any,
+    predictions: Any,
+    scores: Sequence[float],
+    probabilities: Sequence[float],
+) -> dict[str, Any]:
+    """Every point metric of one candidate on one partition."""
+    import numpy as np
+
+    y = np.asarray(labels)
+    p = np.asarray(predictions)
+    per_cohort = _cohort_ba(cohort_index, y, p)
+    by_dataset = {}
+    for cohort, indices in cohort_index.items():
+        idx = [int(i) for i in indices]
+        cohort_labels = [int(y[i]) for i in idx]
+        row = classification_metrics(y[indices], p[indices])
+        row["auroc"] = _auroc(cohort_labels, [scores[i] for i in idx])
+        row["ivap"] = probability_metrics([probabilities[i] for i in idx], cohort_labels)
+        by_dataset[cohort] = row
+    negatives, positives = int(np.sum(y == 0)), int(np.sum(y == 1))
+    fp = int(np.sum((y == 0) & (p == 1)))
+    fn = int(np.sum((y == 1) & (p == 0)))
+    return {
+        "macro_ba": float(np.mean(list(per_cohort.values()))),
+        "ba_by_cohort": per_cohort,
+        "all_cases": classification_metrics(y, p),
+        "by_dataset": by_dataset,
+        "macro_by_dataset": {
+            "accuracy": _mean_defined([r["accuracy"] for r in by_dataset.values()]),
+            "supported_f1": _mean_defined([r["supported"]["f1"] for r in by_dataset.values()]),
+            "not_supported_f1": _mean_defined(
+                [r["not_supported"]["f1"] for r in by_dataset.values()]
+            ),
+            "auroc": _mean_defined([r["auroc"] for r in by_dataset.values()]),
+            "ece_ivap": _mean_defined([r["ivap"]["ece"] for r in by_dataset.values()]),
+        },
+        "errors_by_cohort": _errors_by_cohort(cohort_index, y, p),
+        "auroc_all_cases": _auroc([int(v) for v in y], list(scores)),
+        "ivap_all_cases": probability_metrics(list(probabilities), [int(v) for v in y]),
+        "false_positive_rate": fp / negatives,
+        "false_negative_rate": fn / positives,
+    }
+
+
+def _bootstrap_intervals(
+    names: Sequence[str], ba: Any, accuracy: Any, control_position: int
+) -> dict[str, dict[str, Any]]:
+    """Per candidate: CI95 of macro BA, per-dataset BA and accuracy, per-dataset deltas."""
+    macro = ba.mean(axis=2)
+    out = {}
+    for k, name in enumerate(names):
+        row: dict[str, Any] = {
+            "macro_ba_ci95": _interval(macro[:, k], 0.05),
+            "by_dataset_ci95": {
+                cohort: {
+                    "balanced_accuracy": _interval(ba[:, k, c], 0.05),
+                    "accuracy": _interval(accuracy[:, k, c], 0.05),
+                }
+                for c, cohort in enumerate(COHORTS)
+            },
+        }
+        if k != control_position:
+            row["delta_by_dataset_ci95"] = {
+                cohort: _interval(ba[:, k, c] - ba[:, control_position, c], 0.05)
+                for c, cohort in enumerate(COHORTS)
+            }
+        out[name] = row
+    return out
+
+
+def _dev_a(
     records: Sequence[Mapping[str, Any]],
     gold: Mapping[str, int],
     official: Mapping[str, float] | None,
-) -> dict[str, Any]:
-    import numpy as np
-
+) -> tuple[dict[str, Mapping[str, Any]], dict[str, str], str, dict[str, str], dict[str, Any]]:
+    """Index the records, split DEV-A/DEV-B and check the control against the official run."""
     by_id = {record["record_id"]: record for record in records}
     if set(by_id) != set(gold):
         raise ValueError("v2 records and gold labels must cover the same DEV records")
@@ -341,9 +779,6 @@ def evaluate(
     if set(cohorts_all) != set(COHORTS):
         raise ValueError("the 11 preregistered cohorts are required")
     split, split_sha256 = split_dev_a_b(all_ids, cohorts_all)
-    ids = [i for i in all_ids if split[i] == "DEV-A"]
-    cohorts = [by_id[i]["cohort"] for i in ids]
-    labels = [gold[i] for i in ids]
 
     control_check: dict[str, Any] = {"available": official is not None}
     if official is not None:
@@ -357,72 +792,80 @@ def evaluate(
         }
         if not control_check["matches_official"]:
             raise SystemExit("control does not reproduce the official FactCG scores")
+    return by_id, split, split_sha256, {i: by_id[i]["cohort"] for i in all_ids}, control_check
 
-    y = np.array(labels)
-    cohort_index = {
+
+def _cohort_index(cohorts: Sequence[str]) -> dict[str, Any]:
+    import numpy as np
+
+    return {
         cohort: np.array([k for k, c in enumerate(cohorts) if c == cohort]) for cohort in COHORTS
     }
-    rng = np.random.default_rng(BOOTSTRAP_SEED)
-    samples = [
-        {c: rng.integers(0, len(ix), len(ix)) for c, ix in cohort_index.items()}
-        for _ in range(BOOTSTRAP_REPLICATES)
-    ]
+
+
+def evaluate(
+    records: Sequence[Mapping[str, Any]],
+    gold: Mapping[str, int],
+    official: Mapping[str, float] | None,
+    cost_packages: Sequence[Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    import numpy as np
+
+    by_id, split, split_sha256, _, control_check = _dev_a(records, gold, official)
+    ids = [i for i in sorted(by_id) if split[i] == "DEV-A"]
+    cohorts = [by_id[i]["cohort"] for i in ids]
+    labels = [gold[i] for i in ids]
+    folds, limitations = crossfit_folds(ids, cohorts, labels)
+    if limitations:
+        raise ValueError("cross-fitting strata below five cases")
+    fold_list = [folds[i] for i in ids]
+
+    y = np.array(labels)
+    cohort_index = _cohort_index(cohorts)
 
     predictions: dict[str, Any] = {}
     results: dict[str, Any] = {}
     candidate_scores: dict[str, list[float]] = {}
     for name, spec in CANDIDATES.items():
         if spec.get("stacked"):
-            features = np.array(
-                [[_logit(candidate_scores[f][k]) for f in STACK_FEATURES] for k in range(len(ids))]
+            scores, preds, probabilities = stacked_crossfit(
+                ids, cohorts, labels, _stack_matrix(by_id, ids)
             )
-            scores, preds = stacked_crossfit(ids, cohorts, labels, features)
         else:
-            scores = [spec["fn"](by_id[i]) for i in ids]
+            scores = candidate_scores_for(name, by_id, ids)
             preds, _, _ = crossfit_predictions(ids, cohorts, labels, scores)
+            probabilities = ivap_fast_crossfit(scores, labels, fold_list)
         candidate_scores[name] = scores
         predictions[name] = np.array(preds)
-        per_cohort = _cohort_ba(cohort_index, y, predictions[name])
-        negatives, positives = int(np.sum(y == 0)), int(np.sum(y == 1))
-        fp = int(np.sum((y == 0) & (predictions[name] == 1)))
-        fn = int(np.sum((y == 1) & (predictions[name] == 0)))
-        results[name] = {
-            "rule": spec["rule"],
-            "relative_cost": spec["cost"],
-            "macro_ba": float(np.mean(list(per_cohort.values()))),
-            "ba_by_cohort": per_cohort,
-            "errors_by_cohort": _errors_by_cohort(cohort_index, y, predictions[name]),
-            "auroc_all_cases": _auroc(labels, scores),
-            "false_positive_rate": fp / negatives,
-            "false_negative_rate": fn / positives,
-        }
+        results[name] = {"rule": spec["rule"], "relative_cost": spec["cost"]} | candidate_metrics(
+            cohort_index, y, predictions[name], scores, probabilities
+        )
 
+    names = list(CANDIDATES)
+    control_position = names.index(CONTROL)
+    ba, accuracy = stratified_bootstrap(
+        cohort_index,
+        y,
+        np.array([predictions[n] for n in names]),
+        BOOTSTRAP_REPLICATES,
+        BOOTSTRAP_SEED,
+    )
+    intervals = _bootstrap_intervals(names, ba, accuracy, control_position)
+    macro = ba.mean(axis=2)
     control_cohort = results[CONTROL]["ba_by_cohort"]
     comparisons = len(CANDIDATES) - 1
     adjusted_alpha = FAMILY_ALPHA / comparisons
-    control_macro = [
-        float(np.mean(list(_cohort_ba(cohort_index, y, predictions[CONTROL], s).values())))
-        for s in samples
-    ]
-    for name, result in results.items():
+    for k, name in enumerate(names):
+        result = results[name]
+        result["intervals"] = intervals[name]
         if name == CONTROL:
             continue
-        deltas = []
-        for sample, base in zip(samples, control_macro, strict=True):
-            a = _cohort_ba(cohort_index, y, predictions[name], sample)
-            deltas.append(float(np.mean(list(a.values()))) - base)
-        deltas.sort()
+        deltas = macro[:, k] - macro[:, control_position]
         drops = {c: result["ba_by_cohort"][c] - control_cohort[c] for c in COHORTS}
         result["paired_vs_control"] = {
             "delta_macro_ba": result["macro_ba"] - results[CONTROL]["macro_ba"],
-            "ci95": [
-                deltas[int(0.025 * BOOTSTRAP_REPLICATES)],
-                deltas[int(0.975 * BOOTSTRAP_REPLICATES) - 1],
-            ],
-            "ci_bonferroni": [
-                deltas[int(adjusted_alpha / 2 * BOOTSTRAP_REPLICATES)],
-                deltas[int((1 - adjusted_alpha / 2) * BOOTSTRAP_REPLICATES) - 1],
-            ],
+            "ci95": _interval(deltas, 0.05),
+            "ci_bonferroni": _interval(deltas, adjusted_alpha),
             "worst_cohort_change": min(drops.values()),
             "cohort_changes": drops,
         }
@@ -448,6 +891,14 @@ def evaluate(
             "shrunk_thresholds_macro_ba": float(np.mean(list(per_cohort.values()))),
             "shrunk_ba_by_cohort": per_cohort,
         }
+
+    frozen = None
+    if nominated is not None:
+        frozen = {
+            name: freeze_candidate(name, by_id, ids, cohorts, labels, candidate_scores[name])
+            for name in sorted({CONTROL, nominated})
+        }
+    control_macro = results[CONTROL]["macro_ba"]
     report = {
         "schema_version": SCHEMA_VERSION,
         "split": "dev",
@@ -457,25 +908,36 @@ def evaluate(
         "split_mapping_sha256": split_sha256,
         "control": CONTROL,
         "control_check": control_check,
+        "baseline_reference": {
+            "source": BASELINE_SOURCE,
+            "reported_macro_ba": BASELINE_DEV_A_MACRO_BA,
+            "control_macro_ba": control_macro,
+            "abs_diff": abs(control_macro - BASELINE_DEV_A_MACRO_BA),
+            "within_reported_rounding": abs(control_macro - BASELINE_DEV_A_MACRO_BA) <= 5e-5,
+        },
         "decision_rule": {
             "min_gain": MIN_GAIN,
             "ci_lower_above_zero": "Bonferroni-adjusted interval",
             "family_alpha": FAMILY_ALPHA,
-            "comparisons": len(CANDIDATES) - 1,
-            "adjusted_interval_level": 1 - FAMILY_ALPHA / (len(CANDIDATES) - 1),
+            "comparisons": comparisons,
+            "adjusted_interval_level": 1 - adjusted_alpha,
             "max_cohort_drop": MAX_COHORT_DROP,
             "tie_band": TIE_BAND,
             "tie_break": "lower relative cost, then name",
             "bootstrap": {"replicates": BOOTSTRAP_REPLICATES, "seed": BOOTSTRAP_SEED},
         },
+        "metric_definitions": METRIC_DEFINITIONS,
         "candidates": results,
         "qualifying": qualifying,
         "nominated_for_dev_b": nominated,
+        "frozen_for_dev_b": frozen,
+        "frozen_for_dev_b_sha256": sha256_bytes(canonical_json(frozen)) if frozen else None,
         "threshold_policy_analysis": {
             "nature": "analysis T: reported only; never used to nominate",
             "rule": "weight n_c/(n_c+500) on the cohort threshold, the rest on the pooled one",
             "results": threshold_analysis,
         },
+        "latency_and_memory": latency_and_memory(cost_packages) if cost_packages else None,
         "instance_level_output_published": False,
     }
     report["report_sha256"] = sha256_bytes(canonical_json(report))
@@ -488,13 +950,46 @@ def _require_approved_preregistration() -> None:
         raise SystemExit("preregistration is not approved by the maintainer; refusing to run")
 
 
-def main() -> None:
+def load_inputs(
+    encrypted_dir: Path,
+    gold_labels: Path,
+    official_score_cache: Path | None,
+    expected_parts: int,
+) -> tuple[list[dict[str, Any]], dict[str, int], dict[str, float] | None, list[dict[str, Any]]]:
+    """Decrypt the v2 parts, the gold labels and the official scores (protected job only)."""
     from scripts.benchmarks.phase1b.encrypt_artifact import decode_key, decrypt_bytes
     from scripts.benchmarks.phase1b.score_cache import (
         decrypt_gold_label_cache,
         decrypt_score_cache,
     )
 
+    score_key = decode_key()
+    gold_key = decode_key(os.environ["PHASE1B_GOLD_LABEL_ENCRYPTION_KEY"])
+    if score_key == gold_key:
+        raise ValueError("gold-label and prediction encryption keys must be distinct")
+    paths = sorted(encrypted_dir.glob("*.json"))
+    if len(paths) != expected_parts:
+        raise ValueError(f"expected {expected_parts} encrypted parts, found {len(paths)}")
+    records: list[dict[str, Any]] = []
+    costs: list[dict[str, Any]] = []
+    for path in paths:
+        package = json.loads(decrypt_bytes(json.loads(path.read_text()), key=score_key))
+        if package.get("schema_version") != "phase1b-factcg-v2-private-v1":
+            raise ValueError("unexpected v2 package schema")
+        records.extend(package["records"])
+        costs.append({key: value for key, value in package.items() if key != "records"})
+    labels = decrypt_gold_label_cache(json.loads(gold_labels.read_text()), key=gold_key)
+    gold = {row["record_id"]: int(row["gold"] == "SUPPORTED") for row in labels["records"]}
+    official = None
+    if official_score_cache:
+        cache = decrypt_score_cache(json.loads(official_score_cache.read_text()), key=score_key)
+        official = {
+            row["record_id"]: float(row["score"]) for row in cache["models"]["factcg"]["records"]
+        }
+    return records, gold, official, costs
+
+
+def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--encrypted-dir", required=True, type=Path)
     parser.add_argument("--gold-labels", required=True, type=Path)
@@ -503,31 +998,10 @@ def main() -> None:
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     _require_approved_preregistration()
-
-    score_key = decode_key()
-    gold_key = decode_key(os.environ["PHASE1B_GOLD_LABEL_ENCRYPTION_KEY"])
-    if score_key == gold_key:
-        raise ValueError("gold-label and prediction encryption keys must be distinct")
-    paths = sorted(args.encrypted_dir.glob("*.json"))
-    if len(paths) != args.expected_parts:
-        raise ValueError(f"expected {args.expected_parts} encrypted parts, found {len(paths)}")
-    records: list[dict[str, Any]] = []
-    for path in paths:
-        package = json.loads(decrypt_bytes(json.loads(path.read_text()), key=score_key))
-        if package.get("schema_version") != "phase1b-factcg-v2-private-v1":
-            raise ValueError("unexpected v2 package schema")
-        records.extend(package["records"])
-    labels = decrypt_gold_label_cache(json.loads(args.gold_labels.read_text()), key=gold_key)
-    gold = {row["record_id"]: int(row["gold"] == "SUPPORTED") for row in labels["records"]}
-    official = None
-    if args.official_score_cache:
-        cache = decrypt_score_cache(
-            json.loads(args.official_score_cache.read_text()), key=score_key
-        )
-        official = {
-            row["record_id"]: float(row["score"]) for row in cache["models"]["factcg"]["records"]
-        }
-    report = evaluate(records, gold, official)
+    records, gold, official, costs = load_inputs(
+        args.encrypted_dir, args.gold_labels, args.official_score_cache, args.expected_parts
+    )
+    report = evaluate(records, gold, official, costs)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_bytes(args.output, canonical_json(report) + b"\n")
     print(
