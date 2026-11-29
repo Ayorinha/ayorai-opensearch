@@ -772,6 +772,8 @@ def _dev_a(
 ) -> tuple[dict[str, Mapping[str, Any]], dict[str, str], str, dict[str, str], dict[str, Any]]:
     """Index the records, split DEV-A/DEV-B and check the control against the official run."""
     by_id = {record["record_id"]: record for record in records}
+    if len(by_id) != len(records):
+        raise ValueError("a DEV case appears more than once in the v2 records")
     if set(by_id) != set(gold):
         raise ValueError("v2 records and gold labels must cover the same DEV records")
     all_ids = sorted(by_id)
@@ -950,6 +952,29 @@ def _require_approved_preregistration() -> None:
         raise SystemExit("preregistration is not approved by the maintainer; refusing to run")
 
 
+def check_part_coverage(packages: Sequence[Mapping[str, Any]], expected_parts: int) -> None:
+    """Every shard split into the same number of parts, each part present exactly once.
+
+    Parts are the interleaved slices ``selected[part::parts]`` of a shard, so a complete,
+    duplicate-free set of parts covers every case of the shard exactly once.
+    """
+    parts = {int(package["parts"]) for package in packages}
+    if len(parts) != 1:
+        raise ValueError("v2 packages disagree on the number of parts per shard")
+    per_shard = parts.pop()
+    seen: dict[str, list[int]] = {}
+    for package in packages:
+        seen.setdefault(str(package["shard_id"]), []).append(int(package["part"]))
+    for shard, found in seen.items():
+        if sorted(found) != list(range(per_shard)):
+            raise ValueError(f"shard {shard} does not have parts 0..{per_shard - 1} exactly once")
+    if len(seen) * per_shard != expected_parts:
+        raise ValueError(f"expected {expected_parts} parts, found {len(seen) * per_shard}")
+    ids = [record["record_id"] for package in packages for record in package["records"]]
+    if len(ids) != len(set(ids)):
+        raise ValueError("a DEV case appears in more than one v2 part")
+
+
 def load_inputs(
     encrypted_dir: Path,
     gold_labels: Path,
@@ -972,12 +997,15 @@ def load_inputs(
         raise ValueError(f"expected {expected_parts} encrypted parts, found {len(paths)}")
     records: list[dict[str, Any]] = []
     costs: list[dict[str, Any]] = []
+    packages = []
     for path in paths:
         package = json.loads(decrypt_bytes(json.loads(path.read_text()), key=score_key))
         if package.get("schema_version") != "phase1b-factcg-v2-private-v1":
             raise ValueError("unexpected v2 package schema")
+        packages.append(package)
         records.extend(package["records"])
         costs.append({key: value for key, value in package.items() if key != "records"})
+    check_part_coverage(packages, expected_parts)
     labels = decrypt_gold_label_cache(json.loads(gold_labels.read_text()), key=gold_key)
     gold = {row["record_id"]: int(row["gold"] == "SUPPORTED") for row in labels["records"]}
     official = None

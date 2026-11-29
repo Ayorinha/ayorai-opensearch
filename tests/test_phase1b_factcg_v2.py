@@ -251,9 +251,12 @@ def test_workflow_contract() -> None:
     shard = json.dumps(jobs["shard"])
     assert "PHASE1B_GOLD_LABEL_ENCRYPTION_KEY" not in shard  # shards never see gold
     assert "--require-hashes" in shard
-    assert jobs["shard"]["strategy"]["matrix"]["part"] == ["0", "1", "2", "3"]
-    assert workflow["env"]["PARTS"] == "4"
-    assert "--expected-parts 124" in text  # 31 shards x 4 parts
+    assert jobs["shard"]["strategy"]["matrix"]["part"] == [str(k) for k in range(8)]
+    assert workflow["env"]["PARTS"] == "8"
+    assert "--expected-parts 248" in text  # 31 shards x 8 parts
+    assert 'report["latency_and_memory"]["parts"] == 248' in text
+    assert jobs["shard"]["strategy"]["max-parallel"] == "20"
+    assert jobs["shard"]["timeout-minutes"] == "240"
     assert 'report["control_check"]["matches_official"] is True' in text
     assert "split: test" not in text.lower() and "--split test" not in text.lower()
     assert workflow["on"]["workflow_dispatch"]["inputs"]["confirmation"]["options"] == [
@@ -602,7 +605,7 @@ def test_confirmation_workflow_contract() -> None:
     ]
     assert set(workflow["on"]) == {"workflow_dispatch"}
     assert "--require-hashes" in text
-    assert "--expected-parts 124" in text
+    assert "--expected-parts 248" in text
     assert "status=success" in text  # runs once
     assert 'git diff --exit-code "$v2_sha" HEAD' in text  # no change after DEV-A
     for path in (
@@ -626,7 +629,98 @@ def test_confirmation_refuses_without_maintainer_approval(monkeypatch, tmp_path)
     missing = str(tmp_path / "missing.json")
     argv = ["confirm", "--encrypted-dir", str(tmp_path), "--gold-labels", missing]
     argv += ["--official-score-cache", missing, "--dev-a-report", missing]
-    argv += ["--expected-parts", "124", "--output", str(tmp_path / "out.json")]
+    argv += ["--expected-parts", "248", "--output", str(tmp_path / "out.json")]
     monkeypatch.setattr("sys.argv", argv)
     with pytest.raises(SystemExit, match="not approved"):
         factcg_v2_confirm.main()
+
+
+# --- Eight parts per shard (248 jobs) ---------------------------------------------------
+
+SHARDS = 31
+PARTS = 8
+
+
+def _shard_sizes() -> list[int]:
+    return [1000] * (SHARDS - 1) + [365]  # DEC-034: 30,365 identities, last shard 365
+
+
+def test_eight_parts_fit_the_matrix_and_cover_the_dev_identities() -> None:
+    assert SHARDS * PARTS == 248 <= 256  # GitHub Actions limit of jobs per matrix
+    assert sum(_shard_sizes()) == 30365
+    for size in (*set(_shard_sizes()), 1, 7, 8, 9):
+        cases = [f"case-{i}" for i in range(size)]
+        slices = [factcg_v2.part_of(cases, k, PARTS) for k in range(PARTS)]
+        flat = [case for part in slices for case in part]
+        assert sorted(flat) == sorted(cases)  # no omission
+        assert len(flat) == len(set(flat)) == size  # no duplication
+        assert max(map(len, slices)) - min(map(len, slices)) <= 1  # balanced
+        # Same cases as the four-part split, only regrouped.
+        four = [c for k in range(4) for c in factcg_v2.part_of(cases, k, 4)]
+        assert sorted(four) == sorted(flat)
+    with pytest.raises(ValueError):
+        factcg_v2.part_of([1, 2], PARTS, PARTS)
+
+
+def test_the_runner_slices_the_shard_with_part_of() -> None:
+    source = (ROOT / "scripts/benchmarks/phase1b/factcg_v2.py").read_text(encoding="utf-8")
+    assert "selected = part_of(selected, args.part, args.parts)" in source
+    assert "[args.part :: args.parts]" not in source
+
+
+def _packages(records, parts: int, shard_size: int = 100):
+    """Fake v2 packages: records grouped in shards of ``shard_size``, each split in parts."""
+    ordered = sorted(records, key=lambda r: r["record_id"])
+    shards = [ordered[i : i + shard_size] for i in range(0, len(ordered), shard_size)]
+    out = []
+    for number, shard in enumerate(shards):
+        for part in range(parts):
+            out.append(
+                {
+                    "shard_id": f"dev-{number:04d}",
+                    "part": part,
+                    "parts": parts,
+                    "records": factcg_v2.part_of(shard, part, parts),
+                }
+            )
+    return out, len(shards)
+
+
+def test_part_coverage_accepts_complete_sets_and_refuses_gaps_and_duplicates() -> None:
+    import copy
+
+    records, _, _ = _synthetic()
+    packages, shards = _packages(records, PARTS)
+    factcg_v2_eval.check_part_coverage(packages, shards * PARTS)
+    with pytest.raises(ValueError, match="expected"):
+        factcg_v2_eval.check_part_coverage(packages, shards * 4)
+    with pytest.raises(ValueError, match="exactly once"):
+        factcg_v2_eval.check_part_coverage(packages[1:], shards * PARTS)  # missing part
+    with pytest.raises(ValueError, match="exactly once"):
+        factcg_v2_eval.check_part_coverage(packages + packages[:1], shards * PARTS)
+    mixed = copy.deepcopy(packages)
+    mixed[0]["parts"] = 4
+    with pytest.raises(ValueError, match="disagree"):
+        factcg_v2_eval.check_part_coverage(mixed, shards * PARTS)
+    repeated = copy.deepcopy(packages)
+    repeated[1]["records"] = repeated[1]["records"] + repeated[0]["records"][:1]
+    with pytest.raises(ValueError, match="more than one"):
+        factcg_v2_eval.check_part_coverage(repeated, shards * PARTS)
+
+
+def test_evaluation_refuses_a_case_counted_twice() -> None:
+    records, gold, official = _synthetic()
+    with pytest.raises(ValueError, match="more than once"):
+        factcg_v2_eval.evaluate(records + records[:1], gold, official)
+
+
+def test_eight_parts_aggregate_exactly_like_four_parts() -> None:
+    records, gold, official = _synthetic()
+    reports = {}
+    for parts in (4, PARTS):
+        packages, shards = _packages(records, parts)
+        factcg_v2_eval.check_part_coverage(packages, shards * parts)
+        joined = [record for package in packages for record in package["records"]]
+        assert len(joined) == len(records)
+        reports[parts] = factcg_v2_eval.evaluate(joined, gold, official)
+    assert reports[4]["report_sha256"] == reports[PARTS]["report_sha256"]

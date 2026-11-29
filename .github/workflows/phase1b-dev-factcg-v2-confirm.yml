@@ -144,7 +144,7 @@ jobs:
             --gold-labels /tmp/phase1b-gold-labels/phase1b-dev-gold-label-cache.json \
             --official-score-cache /tmp/phase1b-baseline-cache/phase1b-dev-score-cache.json \
             --dev-a-report /tmp/phase1b-dev-a-report/phase1b-factcg-v2-eval.json \
-            --expected-parts 124 \
+            --expected-parts 248 \
             --output /tmp/phase1b-output/phase1b-factcg-v2-confirm.json
           python - <<'PY'
           import json

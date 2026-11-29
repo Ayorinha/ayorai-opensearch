@@ -132,7 +132,13 @@ Não há escolha de candidata, leitura ou limiar específica por dataset além d
 
 ## 7. Execução
 
-124 jobs: 31 shards × 4 partes, cada parte com até 4 horas, no máximo 20 em paralelo. A confirmação no DEV-B é um único job, sem inferência.
+248 jobs: 31 shards × 8 partes, cada parte com até 4 horas, no máximo 20 em paralelo. A confirmação no DEV-B é um único job, sem inferência.
+
+- **Como as partes dividem um shard:** a parte `k` lê os casos `k`, `k + 8`, `k + 16`… do shard, na ordem do manifesto. As 8 partes cobrem cada caso exatamente uma vez.
+- **Antes da avaliação:** a leitura das partes recusa conjuntos incompletos ou com duplicação. Cada um dos 31 shards precisa ter as partes 0 a 7 exatamente uma vez, nenhum caso pode aparecer em duas partes, e o total precisa cobrir os mesmos casos dos rótulos.
+- **Mudança de 2026-11-29, antes da aprovação** (de 4 para 8 partes, de 124 para 248 jobs):
+  - **Motivo:** só o tempo de execução. Na CI, todas as leituras do v2 custaram cerca de 6 vezes a leitura oficial (70,3 min contra 11,8 min). Com 4 partes, a parte mais lenta do DEV ficaria perto de 3 horas, perto demais do limite de 4 horas.
+  - **O que não muda:** dados, casos, rótulos, modelo, leituras, candidatas, métricas e regras de decisão. Cada nota depende só do seu caso, e a avaliação junta as partes antes de qualquer cálculo. A única diferença possível é o ruído numérico da composição dos lotes, da ordem de 1e-6 (8,9e-7 medido na CI, contra a tolerância de 1e-4 do controle).
 
 ## 8. Checagens obrigatórias
 
