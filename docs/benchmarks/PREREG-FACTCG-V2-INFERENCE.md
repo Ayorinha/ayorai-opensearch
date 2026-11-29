@@ -34,6 +34,9 @@ Nada é treinado. Judge, Golden, RGC e thresholds de produção não são tocado
 - `w550-o0`: blocos oficiais de 550 palavras, sem sobreposição (controle).
 - `w300-o1`: 300 palavras, repetindo a última frase do bloco anterior.
 - `w150-o1`: 150 palavras, com a mesma sobreposição.
+- `w1000-o0`: 1.000 palavras, sem sobreposição. O `max_length` oficial de 2.048 tokens comporta esse tamanho; o recorte oficial usa cerca de um terço dele.
+- **Busca por palavras:** as 8 frases do documento que mais compartilham palavras de 3 ou mais letras com a afirmação, na ordem original. Não usa modelo extra.
+- **Afirmação limpa:** quando remover marcas de citação ("[1]", "[2, 3]", "[4-6]") muda a afirmação, ela é pontuada de novo nos blocos oficiais.
 - **Top-2:** os dois melhores blocos de 150 palavras, lidos juntos.
 - **Afirmação com várias frases** (cada uma com 3 ou mais palavras): cada frase também é pontuada em cada leitura.
 
@@ -51,6 +54,13 @@ Nada é treinado. Judge, Golden, RGC e thresholds de produção não são tocado
 | C7 | afirmação com várias frases: mínimo, entre as frases, do máximo oficial | 1,2 |
 | C8 | máximo entre C0 e C4 | 2,8 |
 | C9 | média dos logits de C0, C1, C2 e C4 | 5,7 |
+| C10 | blocos de 1.000 palavras, máximo | 1,0 |
+| C11 | busca por palavras (8 frases) | 0,3 |
+| C12 | máximo entre C0 e C11 | 1,3 |
+| C13 | blocos oficiais, máximo, afirmação sem marcas de citação | 1,1 |
+| C14 | combinação logística das leituras do FactCG (C0, C1, C2, C3, C4, C7, C10, C11 e C13, em logits), com L2 = 1 e cross-fitting aninhado: cada dobra é pontuada por um modelo e por limiares que nunca a viram | 6,6 |
+
+**Análise T (só reportada, nunca usada para indicar candidata):** limiar por coorte puxado para o limiar geral, com peso n_c/(n_c+500) no limiar da coorte. É aplicada ao C0 e à candidata de maior acurácia balanceada.
 
 ## 5. Métrica e regra de decisão
 
@@ -64,14 +74,18 @@ Nada é treinado. Judge, Golden, RGC e thresholds de produção não são tocado
 - **Escolha entre as que qualificam:** a de maior acurácia balanceada. Diferença menor que 0,2 ponto conta como empate, decidido pelo menor custo e depois pelo id.
 - **Resultado:** a escolhida é só **indicada** para uma confirmação única no DEV-B. Se nenhuma qualificar, o resultado é registrado como negativo e o FactCG oficial continua.
 
-## 6. Checagens obrigatórias
+## 6. Execução
+
+124 jobs: 31 shards × 4 partes, cada parte com até 4 horas, no máximo 20 em paralelo.
+
+## 7. Checagens obrigatórias
 
 - O C0 precisa reproduzir as pontuações oficiais da execução completa `46191173647`, com diferença máxima de 1e-4. Se não reproduzir, a execução para.
 - Na CI, em texto sintético, o C0 precisa reproduzir o executor oficial com diferença máxima de 1e-5 (`factcg_v2_smoke.py`).
 - Saída só com agregados; o gold fica nos jobs `plan` e `evaluate`.
 
-## 7. Limitações conhecidas
+## 8. Limitações conhecidas
 
-- Dez candidatas no mesmo DEV-A aumentam a chance de um ganho por acaso. É por isso que a confirmação única no DEV-B é obrigatória.
+- Quinze candidatas no mesmo DEV-A aumentam a chance de um ganho por acaso. É por isso que a confirmação única no DEV-B é obrigatória.
 - Os 42% de erros compartilhados provavelmente não melhoram por inferência.
 - A melhoria esperada [HIPÓTESE] é de +0,5 a +2 pontos.

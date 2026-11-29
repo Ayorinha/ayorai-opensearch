@@ -84,7 +84,7 @@ def test_run_records_stores_every_reading_and_candidates_are_probabilities() -> 
             f"r{i}",
             {
                 "doc": _doc(rng, 12),
-                "claim": "A b c d. E f g h." if i % 2 else "One claim.",
+                "claim": "A b c d [1]. E f g h." if i % 2 else "One claim.",
                 "dataset": "RAGTruth",
             },
         )
@@ -96,9 +96,51 @@ def test_run_records_stores_every_reading_and_candidates_are_probabilities() -> 
         assert set(record["variants"]) == set(factcg_v2.WINDOWINGS)
         assert bool(record["variants"]["w550-o0"]["subclaims"]) == bool(i % 2)
         assert 0 <= record["top2_w150"] <= 1
+        assert 0 <= record["retrieval"] <= 1
+        # The citation marker is removed only where present.
+        assert (record["normalized_w550"] is not None) == bool(i % 2)
         for spec in factcg_v2_eval.CANDIDATES.values():
-            assert 0 <= spec["fn"](record) <= 1
-    assert set(factcg_v2_eval.CANDIDATES) == {f"C{i}" for i in range(10)}
+            if spec["fn"] is not None:
+                assert 0 <= spec["fn"](record) <= 1
+    assert set(factcg_v2_eval.CANDIDATES) == {f"C{i}" for i in range(15)}
+
+
+def test_claim_normalization_and_lexical_retrieval() -> None:
+    assert factcg_v2.normalize_claim("Works [1]. Safe [2, 3] [4-6].") == "Works. Safe."
+    assert factcg_v2.normalize_claim("No marker here.") == "No marker here."
+    doc = " ".join(
+        f"Sentence {i} about dogs and parks." if i % 5 == 0 else f"Sentence {i} about cats."
+        for i in range(30)
+    )
+    evidence = factcg_v2.retrieve_evidence(doc, "dogs parks", sent_tokenize=_sents)
+    lines = evidence.split("\n")
+    assert len(lines) == factcg_v2.RETRIEVAL_SENTENCES
+    assert all("dogs" in line for line in lines if "about dogs" in line)
+    assert sum("dogs" in line for line in lines) == 6
+    assert lines == sorted(lines, key=lambda line: int(line.split()[1]))  # document order
+    short = "One. Two."
+    assert factcg_v2.retrieve_evidence(short, "x", sent_tokenize=_sents) == "One.\nTwo."
+
+
+def test_stacking_is_nested_and_learns_a_combination() -> None:
+    import numpy as np
+
+    rng = random.Random(5)
+    ids, cohorts, labels, rows = [], [], [], []
+    for cohort in COHORTS:
+        for k in range(150):
+            label = int(k % 3 != 0)
+            a = 0.6 * label + rng.gauss(0, 0.5)
+            b = 0.6 * label + rng.gauss(0, 0.5)
+            ids.append(f"{cohort}-{k}")
+            cohorts.append(cohort)
+            labels.append(label)
+            rows.append([a, b])
+    features = np.array(rows)
+    scores, predictions = factcg_v2_eval.stacked_crossfit(ids, cohorts, labels, features)
+    single, _ = factcg_v2_eval.stacked_crossfit(ids, cohorts, labels, features[:, :1])
+    assert factcg_v2_eval._auroc(labels, scores) > factcg_v2_eval._auroc(labels, single)
+    assert set(predictions) <= {0, 1}
 
 
 def test_top2_text_keeps_document_order() -> None:
@@ -119,9 +161,17 @@ def _synthetic(per_cohort: int = 120, seed: int = 11):
                 "w550-o0": {"claim": [base, base * 0.5], "subclaims": []},
                 "w300-o1": {"claim": [good], "subclaims": []},
                 "w150-o1": {"claim": [good, good * 0.9], "subclaims": []},
+                "w1000-o0": {"claim": [base], "subclaims": []},
             }
             records.append(
-                {"record_id": rid, "cohort": cohort, "variants": variants, "top2_w150": good}
+                {
+                    "record_id": rid,
+                    "cohort": cohort,
+                    "variants": variants,
+                    "top2_w150": good,
+                    "retrieval": good,
+                    "normalized_w550": None,
+                }
             )
             gold[rid] = label
             official[rid] = base
@@ -134,6 +184,9 @@ def test_evaluate_reproduces_the_control_and_finds_a_real_gain() -> None:
     assert report["control_check"]["matches_official"] is True
     assert report["nominated_for_dev_b"] in report["qualifying"]
     assert report["candidates"]["C3"]["macro_ba"] <= 1.0
+    assert "C14" in report["candidates"]
+    analysis = report["threshold_policy_analysis"]
+    assert "C0" in analysis["results"] and analysis["nature"].startswith("analysis T")
     serialized = json.dumps(report)
     assert "record_id" not in serialized and "records" not in serialized
     assert "-0001" not in serialized
@@ -177,9 +230,9 @@ def test_workflow_contract() -> None:
     shard = json.dumps(jobs["shard"])
     assert "PHASE1B_GOLD_LABEL_ENCRYPTION_KEY" not in shard  # shards never see gold
     assert "--require-hashes" in shard
-    assert jobs["shard"]["strategy"]["matrix"]["part"] == ["0", "1", "2"]
-    assert workflow["env"]["PARTS"] == "3"
-    assert "--expected-parts 93" in text  # 31 shards x 3 parts
+    assert jobs["shard"]["strategy"]["matrix"]["part"] == ["0", "1", "2", "3"]
+    assert workflow["env"]["PARTS"] == "4"
+    assert "--expected-parts 124" in text  # 31 shards x 4 parts
     assert 'report["control_check"]["matches_official"] is True' in text
     assert "split: test" not in text.lower() and "--split test" not in text.lower()
     assert workflow["on"]["workflow_dispatch"]["inputs"]["confirmation"]["options"] == [

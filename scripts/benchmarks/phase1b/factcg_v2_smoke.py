@@ -34,6 +34,8 @@ def main() -> None:
     diff = max(abs(control(r) - official_scores[r["record_id"]]) for r in v2)
     for record in v2:
         for name, spec in factcg_v2_eval.CANDIDATES.items():
+            if spec["fn"] is None:
+                continue
             value = spec["fn"](record)
             if not 0.0 <= value <= 1.0:
                 raise SystemExit(f"candidate {name} is not a probability")

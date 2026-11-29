@@ -17,7 +17,13 @@ word_tokenize, exactly like the official chunker):
 
 - ``w550-o0``: official FactCG chunking (550 words, no overlap); the control;
 - ``w300-o1``: 300 words, each window repeats the previous window's last sentence;
-- ``w150-o1``: 150 words, same one-sentence overlap.
+- ``w150-o1``: 150 words, same one-sentence overlap;
+- ``w1000-o0``: 1,000 words without overlap (the official max_length of 2,048 tokens
+  holds them; the official chunker uses about a third of it).
+
+Also stored: the score of the eight sentences sharing the most content words with the
+claim (lexical retrieval, no extra model) and, when removing citation markers changes
+the claim, the official-window scores of the normalized claim.
 
 The control must reproduce the official FactCG scores (checked in CI on synthetic text
 and in the DEV evaluation against the official score cache).
@@ -28,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -56,11 +63,18 @@ WINDOWINGS: dict[str, dict[str, int]] = {
     "w550-o0": {"max_words": 550, "overlap_sentences": 0},
     "w300-o1": {"max_words": 300, "overlap_sentences": 1},
     "w150-o1": {"max_words": 150, "overlap_sentences": 1},
+    "w1000-o0": {"max_words": 1000, "overlap_sentences": 0},
 }
 CONTROL = "w550-o0"
 TOP2_SOURCE = "w150-o1"
 # A claim is split only when it has more than one sentence of at least this many words.
 MIN_SUBCLAIM_WORDS = 3
+# Lexical evidence retrieval: sentences sharing the most content words with the claim.
+RETRIEVAL_SENTENCES = 8
+MIN_CONTENT_WORD = 3
+_WORD = re.compile(r"[^\W_]+", re.UNICODE)
+# Citation markers such as "[1]", "[2, 3]" or "[4-6]" that the model was not trained on.
+_CITATION = re.compile(r"\s*\[\d+(?:\s*[,;\-\u2013]\s*\d+)*\]")
 
 
 def window_document(
@@ -120,6 +134,29 @@ def split_claim(claim: str, *, sent_tokenize: Callable[[str], list[str]]) -> lis
     return [claim]
 
 
+def content_words(text: str) -> set[str]:
+    return {w.lower() for w in _WORD.findall(text) if len(w) >= MIN_CONTENT_WORD}
+
+
+def retrieve_evidence(doc: str, claim: str, *, sent_tokenize: Callable[[str], list[str]]) -> str:
+    """The ``RETRIEVAL_SENTENCES`` document sentences sharing the most content words with
+    the claim, in document order (ties keep the earlier sentence). No model is used."""
+    sentences = [s for s in sent_tokenize(doc) if s.strip()]
+    if len(sentences) <= RETRIEVAL_SENTENCES:
+        return "\n".join(sentences)
+    target = content_words(claim)
+    overlap = [len(target & content_words(sentence)) for sentence in sentences]
+    chosen = sorted(range(len(sentences)), key=lambda i: (-overlap[i], i))[:RETRIEVAL_SENTENCES]
+    return "\n".join(sentences[i] for i in sorted(chosen))
+
+
+def normalize_claim(claim: str) -> str:
+    """Remove citation markers and collapse whitespace; text is otherwise unchanged."""
+    cleaned = _CITATION.sub("", claim)
+    cleaned = re.sub(r"\s+([.,;:!?])", r"\1", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
 def plan_record(
     doc: str,
     claim: str,
@@ -133,7 +170,13 @@ def plan_record(
         or [""]
         for name, settings in WINDOWINGS.items()
     }
-    return {"windows": windows, "subclaims": split_claim(claim, sent_tokenize=sent_tokenize)}
+    normalized = normalize_claim(claim)
+    return {
+        "windows": windows,
+        "subclaims": split_claim(claim, sent_tokenize=sent_tokenize),
+        "retrieval": retrieve_evidence(doc, claim, sent_tokenize=sent_tokenize) or "",
+        "normalized_claim": normalized if normalized and normalized != claim else None,
+    }
 
 
 class FactCGScorer:
@@ -222,6 +265,12 @@ def run_records(
             for claim_index, text in enumerate(claims):
                 slots[(name, claim_index)] = list(range(len(pairs), len(pairs) + len(windows)))
                 pairs.extend((window, text) for window in windows)
+        slots[("retrieval", 0)] = [len(pairs)]
+        pairs.append((plan["retrieval"], claims[0]))
+        if plan["normalized_claim"] is not None:
+            official = plan["windows"][CONTROL]
+            slots[("normalized", 0)] = list(range(len(pairs), len(pairs) + len(official)))
+            pairs.extend((window, plan["normalized_claim"]) for window in official)
         plans.append((record_id, row, plan, claims, slots))
     flat = scorer.score(pairs)
 
@@ -234,8 +283,15 @@ def run_records(
             variants[name] = {"claim": per_claim[0], "subclaims": per_claim[1:]}
         source = plan["windows"][TOP2_SOURCE]
         second.append((top2_text(source, variants[TOP2_SOURCE]["claim"]), claims[0]))
+        normalized = slots.get(("normalized", 0))
         results.append(
-            {"record_id": record_id, "cohort": str(row["dataset"]), "variants": variants}
+            {
+                "record_id": record_id,
+                "cohort": str(row["dataset"]),
+                "variants": variants,
+                "retrieval": flat[slots[("retrieval", 0)][0]],
+                "normalized_w550": [flat[i] for i in normalized] if normalized else None,
+            }
         )
     for result, value in zip(results, scorer.score(second), strict=True):
         result["top2_w150"] = value

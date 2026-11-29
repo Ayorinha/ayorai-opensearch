@@ -1,8 +1,8 @@
 name: Phase 1b DEV — FactCG v2 inference candidates (DEV-A)
 
 # FactCG v2, inference only (docs/benchmarks/PREREG-FACTCG-V2-INFERENCE.md): the same
-# pinned FactCG weights and input protocol, three windowings, a top-2 read and claim
-# splitting, scored once; ten fixed candidate rules are compared with the official
+# pinned FactCG weights and input protocol, four windowings, a top-2 read, lexical retrieval, claim normalization and claim
+# splitting, scored once; fifteen fixed candidate rules are compared with the official
 # rule on DEV-A only. Gold labels stay in the plan and evaluate jobs; shards never
 # receive the gold key. Aggregate-only output. No TEST split, no automatic trigger.
 
@@ -31,7 +31,7 @@ env:
   INFERENCE_ENCRYPTED: /tmp/phase1b-dev-inference.jsonl.aesgcm
   MANIFEST_ENCRYPTED: /tmp/phase1b-manifest.json.aesgcm
   NLTK_DATA_DIR: /tmp/phase1b-nltk-data
-  PARTS: "3"
+  PARTS: "4"
 
 jobs:
   plan:
@@ -190,7 +190,7 @@ jobs:
       max-parallel: 20
       matrix:
         shard_id: ${{ fromJSON(needs.plan.outputs.shard_ids) }}
-        part: [0, 1, 2]
+        part: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -375,7 +375,7 @@ jobs:
             --encrypted-dir /tmp/phase1b-encrypted \
             --gold-labels /tmp/phase1b-gold-labels/phase1b-dev-gold-label-cache.json \
             --official-score-cache /tmp/phase1b-baseline-cache/phase1b-dev-score-cache.json \
-            --expected-parts 93 \
+            --expected-parts 124 \
             --output /tmp/phase1b-output/phase1b-factcg-v2-eval.json
           python - <<'PY'
           import json
