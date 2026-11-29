@@ -128,7 +128,10 @@ jobs:
   factcg-v2-control:
     name: factcg-v2-control
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # The official runner takes about 10 minutes on this synthetic set; every v2 reading
+    # (four windowings, claim sentences, retrieval, normalized claim, top-2) about five
+    # times that. The whole set is kept so that every chunking path stays covered.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
