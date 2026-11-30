@@ -136,7 +136,7 @@ def test_encrypt_cli_preserves_previous_artifact_when_file_fsync_fails(
     source = tmp_path / "package.json"
     output = tmp_path / "private" / "package.json.aesgcm"
     source.write_text(
-        '{"split":"dev","shard_id":"dev-0000","records":[]}\\n',
+        '{"split":"dev","shard_id":"dev-0000","records":[]}\n',
         encoding="utf-8",
     )
     output.parent.mkdir(parents=True)
