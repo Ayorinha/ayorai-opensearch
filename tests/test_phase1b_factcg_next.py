@@ -170,3 +170,164 @@ def test_paired_auroc_interval_contains_zero_for_identical_scores_and_excludes_i
     assert pilot.paired_auroc_interval(good, good, labels, 300, 1) == [0.0, 0.0]
     low, high = pilot.paired_auroc_interval(good, noise, labels, 300, 1)
     assert 0 < low <= high
+
+
+# --- pilot analysis helpers -----------------------------------------------------------------
+
+
+def test_confusion_and_balanced_accuracy_by_hand() -> None:
+    labels = [1, 1, 1, 0, 0]
+    predictions = [1, 0, 1, 1, 0]
+    assert pilot.confusion(predictions, labels) == {"tp": 2, "fn": 1, "fp": 1, "tn": 1}
+    assert pilot.balanced_accuracy(predictions, labels) == pytest.approx((2 / 3 + 1 / 2) / 2)
+
+
+def test_mcnemar_exact_by_hand() -> None:
+    a = [True] * 10 + [False] * 2
+    b = [False] * 10 + [True] * 2
+    out = pilot.mcnemar_exact(a, b)
+    assert (out["only_a"], out["only_b"]) == (10, 2)
+    # Two-sided exact binomial with n = 12, k = 2: 2 * (1 + 12 + 66) / 4096.
+    assert out["p_value"] == pytest.approx(2 * 79 / 4096)
+    assert pilot.mcnemar_exact([True, False], [True, False])["p_value"] == 1.0
+
+
+def test_spearman_handles_ties_and_extremes() -> None:
+    assert pilot.spearman([1, 2, 3, 4], [10, 20, 30, 40]) == pytest.approx(1.0)
+    assert pilot.spearman([1, 2, 3, 4], [4, 3, 2, 1]) == pytest.approx(-1.0)
+    assert pilot.spearman([1, 1, 1], [1, 2, 3]) == 0.0
+
+
+def test_analyze_reports_errors_overlap_and_ensembles() -> None:
+    rng = random.Random(11)
+    rows = [
+        {"id": f"r{i}", "doc": "word " * (50 if i % 2 else 500), "label": int(i < 60)}
+        for i in range(120)
+    ]
+    runs = {}
+    for k, model in enumerate(pilot.MODELS):
+        support = {
+            r["id"]: min(1.0, max(0.0, 0.5 * r["label"] + 0.5 * rng.random() + 0.01 * k))
+            for r in rows
+        }
+        contradiction = (
+            {r["id"]: 1 - support[r["id"]] for r in rows} if model.endswith("nli") else None
+        )
+        runs[model] = {
+            "support": support,
+            "contradiction": contradiction,
+            "seconds": 12.0,
+            "peak_rss_mb": 100.0,
+            "windows_per_pair": 1.5,
+        }
+    out = pilot.analyze(rows, runs)
+    results = out["results"]
+    assert set(pilot.MODELS) < set(results)
+    assert any(name.startswith("E2") for name in results)
+    for name, row in results.items():
+        c = row["confusion"]
+        assert c["tp"] + c["fn"] + c["fp"] + c["tn"] == len(rows)
+        if name != "factcg":
+            errors = row["errors"]
+            assert (
+                errors["shared_with_factcg"] + errors["factcg_errors_corrected"]
+                == results["factcg"]["confusion"]["fp"] + results["factcg"]["confusion"]["fn"]
+            )
+            assert 0 <= row["mcnemar_vs_factcg"]["p_value"] <= 1
+    assert 0 <= out["oracle_any_of_four_correct_share"] <= 1
+    assert out["cost"]["factcg"]["seconds_per_pair"] == pytest.approx(0.1)
+
+
+# --- pipeline prototype -------------------------------------------------------------------------
+
+from scripts.benchmarks.phase1b import factcg_next_pipeline as pipe  # noqa: E402
+
+
+def _sents(text: str) -> list[str]:
+    return [s.strip() + "." for s in text.split(".") if s.strip()]
+
+
+def test_evidence_selection_keeps_neighbors_in_document_order() -> None:
+    sentences = [f"s{i}" for i in range(10)]
+    relevance = [0, 0, 5, 0, 0, 0, 0, 9, 0, 0]
+    assert pipe.select_evidence(sentences, relevance, top_k=2, neighbors=1) == [1, 2, 3, 6, 7, 8]
+    assert pipe.select_evidence(sentences, relevance, top_k=1, neighbors=0) == [7]
+    assert pipe.select_evidence(sentences, [0] * 10, top_k=2, neighbors=0) == [
+        0,
+        1,
+    ]  # ties: earliest
+    for bad in ({"top_k": 0, "neighbors": 0}, {"top_k": 1, "neighbors": -1}):
+        with pytest.raises(ValueError):
+            pipe.select_evidence(sentences, relevance, **bad)
+    with pytest.raises(ValueError):
+        pipe.select_evidence(sentences, [1.0], top_k=1, neighbors=0)
+
+
+def test_decision_has_three_outcomes_and_abstains() -> None:
+    kw = {"support_threshold": 0.5, "contradiction_threshold": 0.5}
+    assert pipe.decide(0.9, 0.05, **kw) == "SUPPORTED"
+    assert pipe.decide(0.1, 0.8, **kw) == "CONTRADICTED"
+    assert pipe.decide(0.2, 0.2, **kw) == "INSUFFICIENT_EVIDENCE"
+    assert pipe.decide(0.2, None, **kw) == "INSUFFICIENT_EVIDENCE"
+    assert pipe.decide(0.6, 0.55, **kw) == "SUPPORTED"  # contradiction must also beat support
+    with pytest.raises(ValueError):
+        pipe.decide(1.2, 0.1, **kw)
+
+
+def test_pipeline_retrieves_the_relevant_sentence_and_decomposes_the_claim() -> None:
+    doc = (
+        "Paris is in France. Cats are mammals. The sky is blue. "
+        "Water boils at 100 degrees. Tokyo is in Japan."
+    )
+    seen = []
+
+    def verify(evidence: str, claim: str):
+        seen.append((evidence, claim))
+        supported = all(word.strip(".").lower() in evidence.lower() for word in claim.split()[:1])
+        return (0.9 if supported else 0.1), (0.05 if supported else 0.3)
+
+    verdict = pipe.verify_claim(
+        doc,
+        "Tokyo is in Japan. Paris is in Germany.",
+        sent_tokenize=_sents,
+        verify=verify,
+        top_k=1,
+        neighbors=0,
+    )
+    assert verdict.claim_sentences == 2
+    assert [claim for _, claim in seen] == ["Tokyo is in Japan.", "Paris is in Germany."]
+    assert seen[0][0] == "Tokyo is in Japan."  # only the retrieved sentence is read
+    assert verdict.evidence_sentences == 1
+
+
+def test_pipeline_minimum_over_claim_sentences_and_whole_document_mode() -> None:
+    doc = "A b c. D e f. G h i. J k l. M n o."
+    scores = iter([(0.9, 0.0), (0.2, 0.7)])
+    verdict = pipe.verify_claim(
+        doc,
+        "A b c here. M n o here.",
+        sent_tokenize=_sents,
+        verify=lambda e, c: next(scores),
+        top_k=1,
+    )
+    assert (verdict.support, verdict.contradiction, verdict.decision) == (0.2, 0.7, "CONTRADICTED")
+    whole = pipe.verify_claim(
+        doc,
+        "A b c.",
+        sent_tokenize=_sents,
+        verify=lambda e, c: (len(e) / 100, None),
+        relevance=None,
+    )
+    assert whole.evidence_sentences == 5 and whole.contradiction is None
+    no_split = pipe.verify_claim(
+        doc,
+        "A b c here. M n o here.",
+        sent_tokenize=_sents,
+        verify=lambda e, c: (0.6, 0.1),
+        decompose=False,
+    )
+    assert no_split.claim_sentences == 1
+
+
+def test_reranker_is_pinned_and_licensed() -> None:
+    assert len(pipe.RERANKER["revision"]) == 40 and pipe.RERANKER["license"] == "apache-2.0"

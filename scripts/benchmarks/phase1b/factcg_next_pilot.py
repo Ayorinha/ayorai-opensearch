@@ -71,20 +71,20 @@ def _logit(p: float) -> float:
     return math.log(p / (1 - p))
 
 
-def crossfit_balanced_accuracy(
+def crossfit_predictions(
     scores: Sequence[float], labels: Sequence[int], folds: int = 5
-) -> float:
-    """Balanced accuracy of one threshold per fold, chosen on the other folds."""
+) -> list[int]:
+    """One threshold per fold, chosen to maximize balanced accuracy on the other folds."""
     order = sorted(range(len(scores)), key=lambda i: (labels[i], i))
     fold = {i: k % folds for k, i in enumerate(order)}
     predictions = [0] * len(scores)
     for f in range(folds):
         train = [i for i in range(len(scores)) if fold[i] != f]
+        pos = [i for i in train if labels[i] == 1]
+        neg = [i for i in train if labels[i] == 0]
         candidates = sorted({scores[i] for i in train})
         best, best_ba = candidates[0] - 1e-9, -1.0
         for t in [candidates[0] - 1e-9, *candidates]:
-            pos = [i for i in train if labels[i] == 1]
-            neg = [i for i in train if labels[i] == 0]
             ba = (
                 sum(scores[i] > t for i in pos) / len(pos)
                 + sum(scores[i] <= t for i in neg) / len(neg)
@@ -94,12 +94,68 @@ def crossfit_balanced_accuracy(
         for i in range(len(scores)):
             if fold[i] == f:
                 predictions[i] = int(scores[i] > best)
+    return predictions
+
+
+def balanced_accuracy(predictions: Sequence[int], labels: Sequence[int]) -> float:
     pos = [i for i in range(len(labels)) if labels[i] == 1]
     neg = [i for i in range(len(labels)) if labels[i] == 0]
     return (
         sum(predictions[i] for i in pos) / len(pos)
         + sum(1 - predictions[i] for i in neg) / len(neg)
     ) / 2
+
+
+def crossfit_balanced_accuracy(
+    scores: Sequence[float], labels: Sequence[int], folds: int = 5
+) -> float:
+    return balanced_accuracy(crossfit_predictions(scores, labels, folds), labels)
+
+
+def confusion(predictions: Sequence[int], labels: Sequence[int]) -> dict[str, int]:
+    pairs = list(zip(labels, predictions, strict=True))
+    return {
+        "tp": sum(y == 1 and p == 1 for y, p in pairs),
+        "fn": sum(y == 1 and p == 0 for y, p in pairs),
+        "fp": sum(y == 0 and p == 1 for y, p in pairs),
+        "tn": sum(y == 0 and p == 0 for y, p in pairs),
+    }
+
+
+def mcnemar_exact(a_correct: Sequence[bool], b_correct: Sequence[bool]) -> dict[str, Any]:
+    """Exact two-sided McNemar test on paired correctness (binomial on discordant pairs)."""
+    only_a = sum(a and not b for a, b in zip(a_correct, b_correct, strict=True))
+    only_b = sum(b and not a for a, b in zip(a_correct, b_correct, strict=True))
+    n = only_a + only_b
+    if n == 0:
+        return {"only_a": 0, "only_b": 0, "p_value": 1.0}
+    k = min(only_a, only_b)
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / 2**n
+    return {"only_a": only_a, "only_b": only_b, "p_value": min(1.0, 2 * tail)}
+
+
+def spearman(a: Sequence[float], b: Sequence[float]) -> float:
+    """Spearman rank correlation with average ranks for ties."""
+
+    def ranks(values: Sequence[float]) -> list[float]:
+        order = sorted(range(len(values)), key=lambda i: values[i])
+        out = [0.0] * len(values)
+        i = 0
+        while i < len(order):
+            j = i
+            while j + 1 < len(order) and values[order[j + 1]] == values[order[i]]:
+                j += 1
+            for k in range(i, j + 1):
+                out[order[k]] = (i + j) / 2
+            i = j + 1
+        return out
+
+    ra, rb = ranks(a), ranks(b)
+    ma, mb = sum(ra) / len(ra), sum(rb) / len(rb)
+    cov = sum((x - ma) * (y - mb) for x, y in zip(ra, rb, strict=True))
+    va = math.sqrt(sum((x - ma) ** 2 for x in ra))
+    vb = math.sqrt(sum((y - mb) ** 2 for y in rb))
+    return cov / (va * vb) if va and vb else 0.0
 
 
 def paired_auroc_interval(
@@ -118,89 +174,184 @@ def paired_auroc_interval(
     return [diffs[int(0.025 * replicates)], diffs[int(0.975 * replicates) - 1]]
 
 
-def summarize(scores: dict[str, list[float]], labels: list[int], reference: str) -> dict[str, Any]:
-    out = {}
-    for name, values in scores.items():
-        row = {
+MODELS = ("factcg", "minicheck", "deberta-nli", "modernbert-nli")
+REFERENCE = "factcg"
+
+
+def ensembles(
+    scores: dict[str, list[float]], contradiction: dict[str, list[float]]
+) -> dict[str, list[float]]:
+    """Fixed combinations decided before the pilot ran; nothing is fitted."""
+    n = len(scores[REFERENCE])
+
+    def mean_logit(members: Sequence[str]) -> list[float]:
+        return [
+            1 / (1 + math.exp(-sum(_logit(scores[m][i]) for m in members) / len(members)))
+            for i in range(n)
+        ]
+
+    out = {
+        "E1-mean-logit-factcg-minicheck-deberta": mean_logit(
+            ("factcg", "minicheck", "deberta-nli")
+        ),
+        "E3-mean-logit-all-four": mean_logit(MODELS),
+    }
+    if "deberta-nli" in contradiction:
+        out["E2-deberta-support-minus-contradiction"] = [
+            (scores["deberta-nli"][i] - contradiction["deberta-nli"][i] + 1) / 2 for i in range(n)
+        ]
+    return out
+
+
+def analyze(rows: list[dict[str, Any]], runs: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    from scripts.benchmarks.phase1b.factcg_v2_eval import classification_metrics
+
+    labels = [r["label"] for r in rows]
+    ids = [r["id"] for r in rows]
+    scores = {m: [runs[m]["support"][i] for i in ids] for m in MODELS}
+    contradiction = {
+        m: [runs[m]["contradiction"][i] for i in ids]
+        for m in MODELS
+        if runs[m].get("contradiction")
+    }
+    all_scores = scores | ensembles(scores, contradiction)
+    predictions = {
+        name: crossfit_predictions(values, labels) for name, values in all_scores.items()
+    }
+    correct = {
+        name: [p == y for p, y in zip(predictions[name], labels, strict=True)]
+        for name in predictions
+    }
+    long_doc = [len(r["doc"].split()) > 400 for r in rows]
+    results = {}
+    for name, values in all_scores.items():
+        row = classification_metrics(labels, predictions[name]) | {
             "auroc": _auroc(labels, values),
-            "balanced_accuracy_crossfit": crossfit_balanced_accuracy(values, labels),
+            "confusion": confusion(predictions[name], labels),
+            "auroc_by_document_length": {
+                "le_400_words": _auroc(
+                    [y for y, d in zip(labels, long_doc, strict=True) if not d],
+                    [s for s, d in zip(values, long_doc, strict=True) if not d],
+                ),
+                "gt_400_words": _auroc(
+                    [y for y, d in zip(labels, long_doc, strict=True) if d],
+                    [s for s, d in zip(values, long_doc, strict=True) if d],
+                ),
+            },
         }
-        if name != reference:
-            row["auroc_minus_reference_ci95"] = paired_auroc_interval(
-                values, scores[reference], labels, REPLICATES, SEED
+        if name != REFERENCE:
+            row["auroc_minus_factcg_ci95"] = paired_auroc_interval(
+                values, all_scores[REFERENCE], labels, REPLICATES, SEED
             )
-        out[name] = row
+            row["mcnemar_vs_factcg"] = mcnemar_exact(correct[name], correct[REFERENCE])
+            row["spearman_with_factcg"] = spearman(values, all_scores[REFERENCE])
+            ref_errors = [i for i, ok in enumerate(correct[REFERENCE]) if not ok]
+            own_errors = [i for i, ok in enumerate(correct[name]) if not ok]
+            both = set(ref_errors) & set(own_errors)
+            row["errors"] = {
+                "own": len(own_errors),
+                "shared_with_factcg": len(both),
+                "factcg_errors_corrected": len(ref_errors) - len(both),
+                "jaccard_with_factcg": len(both) / len(set(ref_errors) | set(own_errors))
+                if ref_errors or own_errors
+                else 0.0,
+            }
+        results[name] = row
+    any_correct = [any(correct[m][i] for m in MODELS) for i in range(len(rows))]
+    return {
+        "results": results,
+        "all_four_wrong": sum(not ok for ok in any_correct),
+        "oracle_any_of_four_correct_share": sum(any_correct) / len(rows),
+        "long_documents_gt_400_words": sum(long_doc),
+        "cost": {
+            m: {
+                "seconds_per_pair": runs[m]["seconds"] / len(rows),
+                "peak_rss_mb": runs[m]["peak_rss_mb"],
+                "windows_per_pair": runs[m].get("windows_per_pair"),
+            }
+            for m in MODELS
+        },
+    }
+
+
+def _load_rows(data: Path, sha256: str, per_class: int) -> list[dict[str, Any]]:
+    raw = data.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != sha256:
+        raise SystemExit("pilot data does not match the pinned SHA-256")
+    import pyarrow.parquet as pq
+
+    return sample(pq.read_table(data).to_pylist(), per_class, SEED)
+
+
+def score_model(rows: list[dict[str, Any]], model: str) -> dict[str, Any]:
+    """Score every pair with one model; run one model per process for its peak memory."""
+    from scripts.benchmarks.phase1b.factcg_v2 import resident_memory_mb
+
+    started = time.perf_counter()
+    out: dict[str, Any] = {"model": model}
+    if model in ("factcg", "minicheck"):
+        from scripts.benchmarks.phase1b.common import MODELS as PINNED
+        from scripts.benchmarks.phase1b.run_shard import run_inference
+
+        selected = [
+            (r["id"], {"doc": r["doc"], "claim": r["claim"], "dataset": "DocNLI"}) for r in rows
+        ]
+        scored, operational = run_inference(selected, model_id=model)
+        out["support"] = {row["record_id"]: float(row["score"]) for row in scored}
+        out["contradiction"] = None
+        out["windows_per_pair"] = operational["block_count"] / len(rows)
+        out["revision"] = PINNED[model]["revision"]
+    else:
+        import os
+
+        from scripts.benchmarks.phase1b.factcg_next_scorers import NLI_MODELS, NliVerifier
+        from scripts.benchmarks.phase1b.run_shard import load_nltk_pin, prepare_nltk_runtime
+        from scripts.benchmarks.phase1b.vendor_nltk import sent_tokenize
+
+        prepare_nltk_runtime(load_nltk_pin(), Path(os.environ["PHASE1B_NLTK_DATA"]))
+        verifier = NliVerifier(model)
+        verdicts = {r["id"]: verifier.score(r["doc"], r["claim"], sent_tokenize) for r in rows}
+        out["support"] = {i: v.support for i, v in verdicts.items()}
+        out["contradiction"] = {i: float(v.contradiction) for i, v in verdicts.items()}
+        out["windows_per_pair"] = sum(v.windows for v in verdicts.values()) / len(rows)
+        out["revision"] = NLI_MODELS[model]["revision"]
+    out["seconds"] = time.perf_counter() - started
+    out["peak_rss_mb"] = resident_memory_mb("VmHWM")
     return out
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
+    parser.add_argument("command", choices=("score", "analyze"))
     parser.add_argument("--data", required=True, type=Path)
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--per-class", type=int, default=200)
-    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--model", choices=MODELS)
+    parser.add_argument("--workdir", required=True, type=Path)
     args = parser.parse_args()
-    raw = args.data.read_bytes()
-    if hashlib.sha256(raw).hexdigest() != args.sha256:
-        raise SystemExit("pilot data does not match the pinned SHA-256")
-    import pyarrow.parquet as pq
-
-    from scripts.benchmarks.phase1b.factcg_next_scorers import NliVerifier
-    from scripts.benchmarks.phase1b.run_shard import run_inference
-    from scripts.benchmarks.phase1b.vendor_nltk import sent_tokenize
-
-    rows = sample(pq.read_table(args.data).to_pylist(), args.per_class, SEED)
-    labels = [r["label"] for r in rows]
-    selected = [
-        (r["id"], {"doc": r["doc"], "claim": r["claim"], "dataset": "DocNLI"}) for r in rows
-    ]
-    scores: dict[str, list[float]] = {}
-    contradiction: dict[str, list[float]] = {}
-    seconds: dict[str, float] = {}
-    for model_id in ("factcg", "minicheck"):
-        started = time.perf_counter()
-        scored, _ = run_inference(selected, model_id=model_id)
-        by_id = {row["record_id"]: row["score"] for row in scored}
-        scores[model_id] = [float(by_id[r["id"]]) for r in rows]
-        seconds[model_id] = time.perf_counter() - started
-    for name in ("deberta-nli", "modernbert-nli"):
-        started = time.perf_counter()
-        verifier = NliVerifier(name)
-        verdicts = [verifier.score(r["doc"], r["claim"], sent_tokenize) for r in rows]
-        scores[name] = [v.support for v in verdicts]
-        contradiction[name] = [float(v.contradiction) for v in verdicts]
-        seconds[name] = time.perf_counter() - started
-    scores["E1-mean-logit"] = [
-        1
-        / (
-            1
-            + math.exp(
-                -sum(_logit(scores[m][i]) for m in ("factcg", "minicheck", "deberta-nli")) / 3
-            )
-        )
-        for i in range(len(rows))
-    ]
-    scores["E2-deberta-support-minus-contradiction"] = [
-        (scores["deberta-nli"][i] - contradiction["deberta-nli"][i] + 1) / 2
-        for i in range(len(rows))
-    ]
+    rows = _load_rows(args.data, args.sha256, args.per_class)
+    args.workdir.mkdir(parents=True, exist_ok=True)
+    if args.command == "score":
+        if not args.model:
+            raise SystemExit("--model is required for score")
+        result = score_model(rows, args.model)
+        (args.workdir / f"scores-{args.model}.json").write_text(json.dumps(result, sort_keys=True))
+        print(json.dumps({"model": args.model, "seconds": result["seconds"]}))
+        return
+    runs = {m: json.loads((args.workdir / f"scores-{m}.json").read_text()) for m in MODELS}
     report = {
-        "schema_version": "factcg-next-pilot-v1",
+        "schema_version": "factcg-next-pilot-v2",
         "nature": "external proxy on DocNLI; not LLM-AggreFact; selects nothing",
         "data_sha256": args.sha256,
         "sample": {"per_class": args.per_class, "seed": SEED, "n": len(rows)},
-        "reference": "factcg",
-        "results": summarize(scores, labels, "factcg"),
-        "seconds_per_pair": {name: s / len(rows) for name, s in seconds.items()},
+        "revisions": {m: runs[m]["revision"] for m in MODELS},
         "bootstrap": {"replicates": REPLICATES, "seed": SEED},
-        "caveats": [
-            "DocNLI is in the training mix of tasksource/ModernBERT-large-nli",
-            "some DocNLI premises come from news summarization corpora",
-            "CPU float32, 4 threads; latency is indicative only",
-        ],
-    }
-    args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(json.dumps(report["results"], indent=1, sort_keys=True))
+        "threshold": "one per fold, 5-fold cross-fitted on the pilot sample",
+    } | analyze(rows, runs)
+    (args.workdir / "pilot-report.json").write_text(json.dumps(report, indent=1, sort_keys=True))
+    print(
+        json.dumps({k: report[k] for k in ("all_four_wrong", "oracle_any_of_four_correct_share")})
+    )
 
 
 if __name__ == "__main__":
