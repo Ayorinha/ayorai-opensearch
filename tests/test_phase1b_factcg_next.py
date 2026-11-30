@@ -331,3 +331,157 @@ def test_pipeline_minimum_over_claim_sentences_and_whole_document_mode() -> None
 
 def test_reranker_is_pinned_and_licensed() -> None:
     assert len(pipe.RERANKER["revision"]) == 40 and pipe.RERANKER["license"] == "apache-2.0"
+
+
+# --- regression tests for the fixes after the first pilot run (F1, F2) -------------------------
+
+import inspect  # noqa: E402
+
+
+def test_f1_nli_tokenizer_is_loaded_from_the_pinned_tokenizer_json() -> None:
+    """F1: AutoTokenizer rebuilt DeBERTa-v3 from spm.model under transformers 5 and changed
+    10 of the 800 pilot texts (spurious [UNK]); the pinned tokenizer.json must be used."""
+    source = inspect.getsource(scorers.NliVerifier.__init__)
+    assert "load_pinned_tokenizer" in source
+    assert "AutoTokenizer" not in inspect.getsource(scorers)
+
+
+@pytest.mark.parametrize(
+    ("max_length", "claim", "special", "cap", "expected"),
+    [
+        (512, 50, 3, 400, (400, False)),  # short claim: the cap applies
+        (512, 140, 3, 400, (369, False)),  # F2: long claim shrinks the window, no cut
+        (512, 477, 3, 400, (32, False)),  # exactly the minimum window
+        (512, 478, 3, 400, (32, True)),  # claim too long: it is truncated too
+        (2048, 227, 3, 1800, (1800, False)),
+    ],
+)
+def test_f2_window_budget_leaves_room_for_the_claim(
+    max_length, claim, special, cap, expected
+) -> None:
+    budget, claim_cut = scorers.window_budget(max_length, claim, special, cap)
+    assert (budget, claim_cut) == expected
+    if not claim_cut:
+        assert budget + claim + special <= max_length  # the evidence window always fits
+
+
+def test_f2_window_budget_refuses_invalid_limits() -> None:
+    for args in ((16, 1, 3, 400), (512, -1, 3, 400), (512, 1, -3, 400), (512, 1, 3, 8)):
+        with pytest.raises(ValueError):
+            scorers.window_budget(*args)
+
+
+def test_f2_score_uses_the_per_claim_budget_and_counts_truncation() -> None:
+    source = inspect.getsource(scorers.NliVerifier.score)
+    assert (
+        "window_budget(" in source
+        and 'self.spec["budget"])' not in source.split("window_budget(")[0]
+    )
+    assert "truncated_windows=" in source and "num_special_tokens_to_add(pair=True)" in source
+
+
+def test_verdict_defaults_keep_the_old_contract() -> None:
+    verdict = scorers.Verdict(support=0.5, contradiction=None, windows=1)
+    assert verdict.truncated_windows == 0 and verdict.claim_truncated is False
+
+
+# --- before/after comparison ---------------------------------------------------------------------
+
+from scripts.benchmarks.phase1b import factcg_next_compare as compare  # noqa: E402
+
+
+def _run(scores: dict[str, float]) -> dict:
+    return {"support": scores}
+
+
+def test_comparison_of_identical_runs_shows_no_change() -> None:
+    rng = random.Random(2)
+    rows = [{"id": f"r{i}", "label": int(i < 50)} for i in range(100)]
+    scores = {r["id"]: 0.4 * r["label"] + 0.6 * rng.random() for r in rows}
+    out = compare.compare_model(rows, _run(scores), _run(dict(scores)), 200)
+    assert out["scores_changed"] == 0 and out["max_abs_score_change"] == 0
+    assert out["paired_bootstrap_ci95_after_minus_before"] == {
+        "balanced_accuracy": [0.0, 0.0],
+        "auroc": [0.0, 0.0],
+    }
+    for row in out["predictions"].values():
+        assert row["corrected"] == row["worsened"] == 0
+    assert all(v["absolute_points"] == 0 for v in out["change"].values())
+
+
+def test_comparison_counts_corrected_and_worsened_predictions() -> None:
+    rows = [{"id": f"r{i}", "label": int(i < 50)} for i in range(100)]
+    noisy = {r["id"]: (0.9 if r["label"] else 0.1) if int(r["id"][1:]) % 4 else 0.5 for r in rows}
+    clean = {r["id"]: 0.9 if r["label"] else 0.1 for r in rows}
+    out = compare.compare_model(rows, _run(noisy), _run(clean), 200)
+    assert out["after"]["balanced_accuracy"] == 1.0
+    total = sum(
+        v["corrected"] + v["worsened"] + v["unchanged"] for v in out["predictions"].values()
+    )
+    assert total == 100
+    assert sum(v["worsened"] for v in out["predictions"].values()) == 0
+    assert out["change"]["balanced_accuracy"]["absolute_points"] >= 0
+    assert out["scores_changed"] == 25
+
+
+# --- robustness properties of the pipeline (fake verifier, deterministic) ----------------------
+
+
+def _keyword_verifier(evidence: str, claim: str):
+    """Support if the claim's first word is in the evidence; contradiction if 'not' is."""
+    key = claim.split()[0].strip(".").lower()
+    support = 0.9 if key in evidence.lower() else 0.1
+    contradiction = 0.8 if f"{key} not" in evidence.lower() else 0.05
+    return support, contradiction
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_claim_sentence_order_does_not_change_the_verdict(seed: int) -> None:
+    doc = "Alpha is red. Beta is blue. Gamma is green. Delta is gold. Omega is grey."
+    parts = ["Alpha is red.", "Gamma is green.", "Zeta is pink."]
+    random.Random(seed).shuffle(parts)
+    verdict = pipe.verify_claim(
+        doc, " ".join(parts), sent_tokenize=_sents, verify=_keyword_verifier, top_k=1
+    )
+    assert (verdict.support, verdict.decision) == (0.1, "INSUFFICIENT_EVIDENCE")  # Zeta is missing
+
+
+def test_duplicated_and_irrelevant_evidence_do_not_change_a_supported_verdict() -> None:
+    base = "Alpha is red. Beta is blue."
+    noisy = base + " Alpha is red. " + " ".join(f"Filler{i} words here." for i in range(30))
+    for doc in (base, noisy):
+        verdict = pipe.verify_claim(
+            doc, "Alpha is red.", sent_tokenize=_sents, verify=_keyword_verifier
+        )
+        assert verdict.decision == "SUPPORTED"
+
+
+def test_contradicting_evidence_is_reported_as_contradiction() -> None:
+    doc = "Alpha not red at all. Beta is blue. Gamma is green. Delta is gold. Omega is grey."
+    verdict = pipe.verify_claim(
+        doc, "Alpha is red.", sent_tokenize=_sents, verify=lambda e, c: (0.2, 0.9)
+    )
+    assert verdict.decision == "CONTRADICTED"
+
+
+def test_empty_document_and_multilingual_text_are_handled() -> None:
+    verdict = pipe.verify_claim(
+        "", "Alpha is red.", sent_tokenize=_sents, verify=lambda e, c: (0.1, 0.1)
+    )
+    assert verdict.decision == "INSUFFICIENT_EVIDENCE" and verdict.evidence_sentences == 0
+    pt = "A água ferve a 100 graus. São Paulo fica no Brasil. 東京は日本にある."
+    scores = pipe.lexical_relevance("São Paulo fica no Brasil", _sents(pt))
+    assert scores.index(max(scores)) == 1
+    assert contamination.shingles("Ação é ação!", n=1) == contamination.shingles("ação É AÇÃO", n=1)
+
+
+def test_failing_verifier_raises_instead_of_returning_a_score() -> None:
+    def broken(evidence, claim):
+        raise RuntimeError("model failed")
+
+    with pytest.raises(RuntimeError, match="model failed"):
+        pipe.verify_claim("Alpha is red.", "Alpha is red.", sent_tokenize=_sents, verify=broken)
+    with pytest.raises(ValueError):
+        pipe.verify_claim(
+            "Alpha is red.", "Alpha.", sent_tokenize=_sents, verify=lambda e, c: (float("nan"), 0.1)
+        )

@@ -310,10 +310,24 @@ def score_model(rows: list[dict[str, Any]], model: str) -> dict[str, Any]:
 
         prepare_nltk_runtime(load_nltk_pin(), Path(os.environ["PHASE1B_NLTK_DATA"]))
         verifier = NliVerifier(model)
-        verdicts = {r["id"]: verifier.score(r["doc"], r["claim"], sent_tokenize) for r in rows}
+        verdicts = {}
+        latencies = []
+        for r in rows:
+            tick = time.perf_counter()
+            verdicts[r["id"]] = verifier.score(r["doc"], r["claim"], sent_tokenize)
+            latencies.append(time.perf_counter() - tick)
+        ordered = sorted(latencies)
+        out["latency_seconds"] = {
+            "mean": sum(ordered) / len(ordered),
+            "p50": ordered[len(ordered) // 2],
+            "p95": ordered[min(len(ordered) - 1, int(0.95 * len(ordered)))],
+            "p99": ordered[min(len(ordered) - 1, int(0.99 * len(ordered)))],
+        }
         out["support"] = {i: v.support for i, v in verdicts.items()}
         out["contradiction"] = {i: float(v.contradiction) for i, v in verdicts.items()}
         out["windows_per_pair"] = sum(v.windows for v in verdicts.values()) / len(rows)
+        out["truncated_windows"] = sum(v.truncated_windows for v in verdicts.values())
+        out["claims_truncated"] = sum(v.claim_truncated for v in verdicts.values())
         out["revision"] = NLI_MODELS[model]["revision"]
     out["seconds"] = time.perf_counter() - started
     out["peak_rss_mb"] = resident_memory_mb("VmHWM")

@@ -8,11 +8,23 @@ windows read. The official FactCG and MiniCheck keep their own pinned protocols
 (``run_shard.run_inference``); three-class NLI models are wrapped here.
 
 Three-class NLI adapter (DeBERTa-v3 NLI, ModernBERT NLI): the document is split into
-sentences (the vendored, pinned NLTK punkt) and packed greedily into windows of at most
-``budget`` model tokens, so that a window plus the claim fits the model; a sentence longer
-than the budget is its own window and is truncated by the tokenizer. Per window the model
-gives P(entailment), P(neutral), P(contradiction); support is the maximum entailment over
-windows and contradiction the maximum contradiction (each is "some window says so").
+sentences (the vendored, pinned NLTK punkt) and packed greedily into windows. The window
+budget is computed per claim (``window_budget``): model limit minus claim tokens minus the
+pair's special tokens, capped at ``budget``, so that a window plus the claim fits and the
+evidence is never cut silently. Only a single sentence longer than the budget is still
+truncated by the tokenizer, and those windows are counted (``truncated_windows``). If the
+claim alone leaves less than ``MIN_WINDOW`` tokens, the claim is truncated as well
+(``claim_truncated``).
+
+Fixes after the first pilot run (documented in FACTCG-NEXT.md, section 10):
+F1 the tokenizer is loaded from the revision's ``tokenizer.json``
+(``run_shard.load_pinned_tokenizer``), not rebuilt from ``spm.model`` by transformers 5,
+which changed 10 of the 800 pilot texts and produced spurious [UNK] tokens; F2 the fixed
+window budget let long claims push the end of the evidence window out of the model input.
+
+Per window the model gives P(entailment), P(neutral), P(contradiction); support is the
+maximum entailment over windows and contradiction the maximum contradiction (each is
+"some window says so").
 
 Models are pinned by commit and loaded with ``trust_remote_code=False``; checkpoints with
 custom code (for example HHEM) are excluded on purpose.
@@ -22,6 +34,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 NLI_MODELS: dict[str, dict[str, Any]] = {
@@ -43,11 +56,28 @@ NLI_MODELS: dict[str, dict[str, Any]] = {
 LABELS = ("entailment", "neutral", "contradiction")
 
 
+MIN_WINDOW = 32
+
+
 @dataclass(frozen=True)
 class Verdict:
     support: float
     contradiction: float | None
     windows: int
+    truncated_windows: int = 0
+    claim_truncated: bool = False
+
+
+def window_budget(
+    max_length: int, claim_tokens: int, special_tokens: int, cap: int
+) -> tuple[int, bool]:
+    """Tokens left for a window next to this claim, and whether the claim must be cut."""
+    if min(max_length, cap) < MIN_WINDOW or claim_tokens < 0 or special_tokens < 0:
+        raise ValueError("invalid token limits")
+    room = max_length - claim_tokens - special_tokens
+    if room < MIN_WINDOW:
+        return MIN_WINDOW, True
+    return min(cap, room), False
 
 
 def pack_sentences(
@@ -107,7 +137,9 @@ class NliVerifier:
     def __init__(self, name: str, *, batch_size: int = 4) -> None:
         import torch
         from huggingface_hub import snapshot_download
-        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+        from transformers import AutoModelForSequenceClassification
+
+        from scripts.benchmarks.phase1b.run_shard import load_pinned_tokenizer
 
         spec = NLI_MODELS[name]
         self.name, self.spec, self.batch_size = name, spec, batch_size
@@ -116,7 +148,7 @@ class NliVerifier:
             revision=spec["revision"],
             allow_patterns=["*.json", "*.safetensors", "spm.model", "*.txt"],
         )
-        self.tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=True)
+        self.tokenizer = load_pinned_tokenizer(Path(path))
         self.model = AutoModelForSequenceClassification.from_pretrained(
             path, local_files_only=True, trust_remote_code=False, torch_dtype=torch.float32
         ).eval()
@@ -127,7 +159,13 @@ class NliVerifier:
         return len(self.tokenizer(text, add_special_tokens=False)["input_ids"])
 
     def score(self, doc: str, claim: str, sent_tokenize: Callable[[str], list[str]]) -> Verdict:
-        windows = pack_sentences(sent_tokenize(doc), self._count, self.spec["budget"])
+        special = self.tokenizer.num_special_tokens_to_add(pair=True)
+        max_length = self.spec["max_length"]
+        budget, claim_truncated = window_budget(
+            max_length, self._count(claim), special, self.spec["budget"]
+        )
+        windows = pack_sentences(sent_tokenize(doc), self._count, budget)
+        truncated = sum(self._count(w) > budget for w in windows)
         rows: list[list[float]] = []
         with self._torch.inference_mode():
             for start in range(0, len(windows), self.batch_size):
@@ -135,11 +173,18 @@ class NliVerifier:
                 encoded = self.tokenizer(
                     batch,
                     [claim] * len(batch),
-                    truncation="only_first",
-                    max_length=self.spec["max_length"],
+                    truncation="longest_first" if claim_truncated else "only_first",
+                    max_length=max_length,
                     padding=True,
                     return_tensors="pt",
                 )
                 logits = self.model(**encoded).logits.float()
                 rows.extend(self._torch.softmax(logits, dim=-1).tolist())
-        return combine_windows(rows, self.index)
+        verdict = combine_windows(rows, self.index)
+        return Verdict(
+            support=verdict.support,
+            contradiction=verdict.contradiction,
+            windows=verdict.windows,
+            truncated_windows=truncated,
+            claim_truncated=claim_truncated,
+        )
