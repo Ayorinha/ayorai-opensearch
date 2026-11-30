@@ -161,3 +161,24 @@ Cada experimento precisa de pré-registro próprio antes de olhar resultados no 
 2. Pré-registro do N1/N7, com regras, Holm e critério de não regressão por dataset,
    antes de qualquer resultado.
 3. Para N3–N5: GPU, dados de treino autorizados, N0 aprovado e decisão sobre licenças.
+
+## 10. Auditoria do piloto externo: correções e lição metodológica
+
+Os números do piloto (DocNLI, 400 pares) estão no relatório de revisão entregue ao
+mantenedor e não neste repositório público. Aqui ficam os defeitos e as correções, que
+são fatos sobre o código.
+
+| # | Problema | Causa raiz | Onde | Correção | Teste |
+|---|---|---|---|---|---|
+| F1 | O tokenizer do DeBERTa-NLI muda a codificação de 10 dos 800 textos do piloto e gera 12 tokens [UNK], contra 1 no tokenizer fixado | `AutoTokenizer` reconstrói o DeBERTa-v3 a partir do `spm.model` no transformers 5 (problema já conhecido no caminho oficial, P4-01) | `factcg_next_scorers.NliVerifier.__init__` | `run_shard.load_pinned_tokenizer` (o `tokenizer.json` da revisão) | `test_f1_nli_tokenizer_is_loaded_from_the_pinned_tokenizer_json` |
+| F2 | Em 33 de 400 afirmações, o fim da janela de evidência era cortado sem aviso | Orçamento fixo de 400 tokens com afirmações de mais de 109 tokens e `max_length` 512 | `NliVerifier.score` | `window_budget` por afirmação, contagem de janelas truncadas e truncamento explícito da afirmação longa | `test_f2_window_budget_*`, `test_f2_score_uses_the_per_claim_budget_and_counts_truncation` |
+| M1 | A primeira comparação antes/depois atribuía às correções mudanças de previsão que vinham do reajuste de limiar (14 das 15 mudanças ocorreram em pares cujo escore não mudou) | Limiar recalculado por validação cruzada em cada execução, com amostra pequena | `factcg_next_compare` | Três políticas: `refit`, `frozen_before` e `fixed_0_5`, mais a lista de pares cujo escore mudou | `test_frozen_thresholds_attribute_every_flip_to_a_score_change` |
+
+**Lição (M1):** para medir o efeito de uma mudança de código sobre as previsões, a
+comparação precisa manter o limiar fixo. Reajustar o limiar em cada execução mede o
+efeito somado do código e da instabilidade do limiar. Em 400 pares, essa instabilidade
+basta para mover a BA em mais de um ponto sem nenhuma mudança real nos escores.
+
+As chaves `pinned_tokenizer` e `per_claim_budget` do `NliVerifier` existem só para a
+ablação fatorial (nenhuma correção, só F1, só F2, as duas). As duas vêm ligadas por
+padrão.
