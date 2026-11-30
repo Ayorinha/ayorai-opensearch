@@ -127,3 +127,30 @@ def test_encrypt_cli_rejects_non_dev_package_without_creating_output(
         _run_encrypt_cli(monkeypatch, source, output)
 
     assert not output.exists()
+
+
+def test_encrypt_cli_preserves_previous_artifact_when_file_fsync_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = tmp_path / "package.json"
+    output = tmp_path / "private" / "package.json.aesgcm"
+    source.write_text(
+        '{"split":"dev","shard_id":"dev-0000","records":[]}\\n',
+        encoding="utf-8",
+    )
+    output.parent.mkdir(parents=True)
+    previous = b"previous-complete-artifact"
+    output.write_bytes(previous)
+    _set_key(monkeypatch)
+
+    def fail_fsync(_descriptor: int) -> None:
+        raise OSError("synthetic file fsync failure")
+
+    monkeypatch.setattr(common.os, "fsync", fail_fsync)
+
+    with pytest.raises(OSError, match="synthetic file fsync failure"):
+        _run_encrypt_cli(monkeypatch, source, output)
+
+    assert output.read_bytes() == previous
+    assert list(output.parent.glob(f".{output.name}.*.tmp")) == []
