@@ -18,6 +18,12 @@ not compute:
   whether a pooled gain hides datasets that move in opposite directions.
 * ``approximate_power``: normal-approximation power of a one-sided test, used to state
   before a study what a given effect and standard error can detect.
+* ``binormal_ba_ceiling`` / ``auroc_needed_for_ba``: under equal-variance binormal scores
+  (separation d), AUROC = Phi(d / sqrt 2) and the best single threshold gives balanced
+  accuracy Phi(d / 2). So the ranking quality of a score bounds what any threshold can
+  reach; reaching a balanced accuracy b needs AUROC Phi(sqrt 2 * Phi^-1(b)). It is an
+  approximation (real score distributions are not binormal), used to reason about
+  ceilings, never to report results.
 """
 
 from __future__ import annotations
@@ -158,3 +164,28 @@ def approximate_power(effect: float, standard_error: float, alpha: float = 0.05)
     if not 0 < alpha < 1:
         raise ValueError("alpha must be in (0, 1)")
     return 1.0 - _normal_cdf(_normal_quantile(1 - alpha) - effect / standard_error)
+
+
+def binormal_ba_ceiling(auroc: float) -> float:
+    """Best single-threshold balanced accuracy for equal-variance binormal scores.
+
+    The rule predicts "supported" above the threshold, so an AUROC at or below 0.5 can do
+    no better than the trivial threshold (balanced accuracy 0.5); AUROC 1 gives 1.
+    """
+    auroc = _finite([auroc], "AUROC")[0]
+    if not 0 <= auroc <= 1:
+        raise ValueError("AUROC must be in [0, 1]")
+    if auroc <= 0.5:
+        return 0.5
+    if auroc >= 1:
+        return 1.0
+    separation = math.sqrt(2.0) * _normal_quantile(auroc)
+    return _normal_cdf(separation / 2.0)
+
+
+def auroc_needed_for_ba(balanced_accuracy: float) -> float:
+    """AUROC an equal-variance binormal score needs for a given best balanced accuracy."""
+    balanced_accuracy = _finite([balanced_accuracy], "balanced accuracy")[0]
+    if not 0 < balanced_accuracy < 1:
+        raise ValueError("balanced accuracy must be in (0, 1)")
+    return _normal_cdf(2.0 * _normal_quantile(balanced_accuracy) / math.sqrt(2.0))

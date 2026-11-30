@@ -192,12 +192,102 @@ incompatível.
 
 CI verde significa que o software está correto. Não significa que o modelo é melhor.
 
-## 9. Próximas etapas
+## 9. Rodada 2 — auditoria, achados e estudo de desenvolvimento D1
+
+### 9.1 Achados verificados no código (FATO, com teste)
+
+| # | Achado | Onde | Teste |
+|---|---|---|---|
+| F1 | O chunker oficial cria uma **janela vazia** quando a primeira frase do documento passa do limite de palavras: o pedaço vazio é anexado antes da frase longa e depois pontuado contra a afirmação. O v2 reproduz isso de propósito (equivalência byte a byte). O efeito cresce em janelas menores. | `protocols.chunk_factcg`, `factcg_v2.window_document` | `test_official_chunker_emits_an_empty_window_when_the_first_sentence_is_too_long` |
+| F2 | Uma frase maior que o limite vira uma janela inteira, sem corte, e pode passar de `max_length`. Nesse caso o documento é truncado (`only_first`) e o v2 não conta quantas vezes isso acontece. | `window_document`, `run_shard` | Medição R3-E1 pendente |
+| F3 | Os limiares por dataset pressupõem que o dataset de cada afirmação é conhecido. Para afirmações nunca vistas isso não vale, então a BA com limiares por dataset é um cenário de domínio conhecido, não de implantação. | `freeze_candidate`, `crossfit_predictions` | D1 compara com um limiar único (`pooled`) |
+| F4 | A recuperação lexical conta como "palavra de conteúdo" toda palavra com 3 letras ou mais, inclusive palavras funcionais ("the", "and"), sem stemming. É ruído na escolha das frases. | `factcg_v2.content_words` | Documentado |
+| F5 | A correção do máximo pelo número de janelas (logit do máximo − log n), justificada pelo limite da união, **corrige demais** quando os escores não são probabilidades de cauda: numa simulação nula uniforme, o escore corrigido cai com n. Já a média LSE normalizada por n quase não se move. | `factcg_r3_aggregation` | `test_size_correction_overcorrects_under_a_uniform_null` |
+
+Nenhum desses pontos foi alterado no caminho oficial: F1 e F2 fazem parte do protocolo
+oficial do FactCG e mudar isso exige uma decisão do mantenedor.
+
+### 9.2 Teto imposto pela ordenação (matemática, sem números do benchmark)
+
+Para escores binormais de variância igual com separação d:
+
+- AUROC = Φ(d/√2);
+- a melhor BA com um limiar é Φ(d/2);
+- logo, BA_max = Φ(Φ⁻¹(AUROC)/√2), implementado em
+  `factcg_r3_stats.binormal_ba_ceiling`.
+
+Para chegar a uma BA b é preciso ter AUROC = Φ(√2 · Φ⁻¹(b)):
+
+| BA desejada | AUROC necessário |
+|---|---|
+| 82% | ≈ 0,902 |
+| 90% | ≈ 0,965 |
+
+Como a BA macro é uma média por dataset, 90% exige AUROC perto de 0,965 em **todos** os
+datasets, ou valores ainda maiores nos outros para compensar um dataset difícil.
+
+Consequência:
+- trocar limiar, calibração ou agregação não muda a ordenação dentro de um janelamento,
+  ou muda pouco;
+- ganhos grandes exigem um sinal melhor: modelo, evidência ou formulação da tarefa.
+
+O D1 calcula esse teto por dataset no DEV-A.
+
+### 9.3 Estudo de desenvolvimento D1 (DEV-A, exploratório)
+
+- **Regras fixadas no código antes de qualquer resultado do D1** (`factcg_r3_dev.RULES`):
+
+  | Regra | Agregação | Janelas |
+  |---|---|---|
+  | R0 | máximo (controle oficial) | 550 palavras |
+  | R1 | máximo (C10 do v2) | 1.000 palavras |
+  | R2 / R3 | média LSE dos logits, τ = 1 | 550 / 1.000 |
+  | R4 / R5 | logit do máximo − log n | 550 / 1.000 |
+  | R6 | média dos 2 maiores | 1.000 |
+  | R7 | noisy-OR (referência) | 550 |
+
+- **Duas políticas de limiar,** ambas com validação cruzada nas dobras do Calibration V2:
+  por dataset e limiar único.
+- **Relatado para cada regra:**
+  - BA macro com IC95;
+  - comparação pareada com R0, com p unilateral do bootstrap e correção de Holm;
+  - indicador de regressão (> 3 pontos em algum dataset);
+  - AUROC e teto binormal por dataset.
+- **Também relatado para o controle:**
+  - calibração (bruta, IVAP, temperature, Platt e beta, com validação cruzada): ECE com
+    bins de massa igual, Brier, log-loss e curva de confiabilidade;
+  - curva risco–cobertura com abstenção pela largura do intervalo IVAP.
+- **Limites:** o D1 não seleciona nem confirma nada. O DEV-A já foi visto por análises
+  anteriores, então todo ganho do D1 é hipótese.
+- **Execução:** `.github/workflows/phase1b-dev-factcg-r3-d1.yml`, depois do merge, com
+  dispatch e aprovação no Environment. O D1 usa os mesmos escores cifrados e, portanto,
+  tem o **mesmo prazo**: 2026-12-06 14:51 UTC.
+- **Relação com o H1:** o D1 não lê o DEV-B. Uma regra promissora do D1 **não** pode ser
+  confirmada no DEV-B se o H1 usar o DEV-B antes. O mantenedor escolhe a hipótese única
+  do DEV-B.
+
+### 9.4 Arquitetura modular proposta (projeto)
+
+Fluxo: Claim Analyzer → Evidence Retriever → Evidence Ranker → Evidence Reasoner
+(FactCG por janela) → Contradiction Detector → Probabilistic Aggregator → Calibration
+Layer → Uncertainty Estimator → **AYORAI Judge**, que é a autoridade determinística.
+
+Cada etapa expõe um contrato separado: afirmação, evidência, relevância, suporte,
+contradição, confiança e decisão. Os módulos `factcg_r3_aggregation` e
+`factcg_r3_calibration` são as primeiras peças, isoladas do caminho oficial.
+
+- **Detector de contradição:** o FactCG é binário (sustentado ou não), então não
+  distingue "contradito" de "sem evidência". Separar os dois exige um modelo NLI de 3
+  classes, como o protocolo mDeBERTa já existente, e um pré-registro próprio.
+- **LLM:** nenhum LLM substitui o Judge.
+
+## 10. Próximas etapas
 
 1. Decisão do mantenedor sobre o H1: aprovar, ajustar ou rejeitar o pré-registro.
    Prazo técnico: 2026-12-06 14:51 UTC.
 2. R3-E1 (contagem de truncamento), que não depende de rótulos.
-3. Pré-registro de R3-E2 e R3-E4 para uma nova rodada de inferência.
+3. D1 no DEV-A, se autorizado, antes do prazo dos escores cifrados.
+4. Pré-registro de R3-E2 e R3-E4 para uma nova rodada de inferência.
    - Com o DEV-B usado pelo H1, será preciso uma nova partição de seleção ou um conjunto
      novo, a definir antes de qualquer número.
    - O TEST continua reservado ao protocolo que o governa.
