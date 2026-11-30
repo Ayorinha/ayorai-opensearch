@@ -792,3 +792,83 @@ def test_eight_parts_aggregate_exactly_like_four_parts() -> None:
         assert len(joined) == len(records)
         reports[parts] = factcg_v2_eval.evaluate(joined, gold, official)
     assert reports[4]["report_sha256"] == reports[PARTS]["report_sha256"]
+
+
+# --- Evaluation of a completed run (recovery after the rate-limited download) ----------
+
+EVALUATE_WORKFLOW = ROOT / ".github/workflows/phase1b-dev-factcg-v2-evaluate.yml"
+
+
+def _eval_invocation(text: str) -> str:
+    start = text.index("python scripts/benchmarks/phase1b/factcg_v2_eval.py")
+    end = text.index("--output /tmp/phase1b-output/phase1b-factcg-v2-eval.json", start)
+    return " ".join(text[start:end].split())
+
+
+def _report_assertions(text: str) -> set[str]:
+    return {line.strip() for line in text.splitlines() if line.strip().startswith("assert report")}
+
+
+def test_recovery_evaluation_runs_the_same_evaluation_as_the_v2_workflow() -> None:
+    original = WORKFLOW.read_text(encoding="utf-8")
+    text = EVALUATE_WORKFLOW.read_text(encoding="utf-8")
+    assert _eval_invocation(text) == _eval_invocation(original)
+    assert _report_assertions(original) <= _report_assertions(text)
+    workflow = yaml.load(text, Loader=yaml.BaseLoader)
+    assert workflow["env"]["PARTS"] == yaml.load(original, Loader=yaml.BaseLoader)["env"]["PARTS"]
+
+
+def test_recovery_evaluation_workflow_contract() -> None:
+    text = EVALUATE_WORKFLOW.read_text(encoding="utf-8")
+    workflow = yaml.load(text, Loader=yaml.BaseLoader)
+    assert set(workflow["on"]) == {"workflow_dispatch"}
+    assert set(workflow["jobs"]) == {"evaluate"}
+    job = workflow["jobs"]["evaluate"]
+    assert job["environment"] == "international-benchmark-maintainer-approval"
+    assert "refs/heads/main" in job["if"]
+    inputs = workflow["on"]["workflow_dispatch"]["inputs"]
+    assert inputs["confirmation"]["options"] == ["factcg-v2-dev-a-evaluation"]
+    # Evaluated once per run: the title names the run and earlier successes are refused.
+    assert workflow["run-name"] == "FactCG v2 DEV-A evaluation of run ${{ inputs.v2_run_id }}"
+    assert "status=success" in text and 'grep -Fxq "FactCG v2 DEV-A evaluation of run' in text
+    # Only a run whose plan and 248 shards succeeded and whose evaluation made no report.
+    assert "len(shards) == 248" in text and 'evaluate[0]["conclusion"] != "success"' in text
+    assert "artifacts?name=phase1b-factcg-v2-eval" in text
+    # Code identical to the run that produced the scores.
+    assert 'git diff --exit-code "$v2_sha" HEAD' in text
+    for path in (
+        "docs/benchmarks/PREREG-FACTCG-V2-INFERENCE.md",
+        "scripts/benchmarks/phase1b/factcg_v2.py",
+        "scripts/benchmarks/phase1b/factcg_v2_eval.py",
+        ".github/workflows/phase1b-dev-factcg-v2.yml",
+    ):
+        assert path in text.split('git diff --exit-code "$v2_sha" HEAD')[1]
+    assert '--run-id "$RUN_ID" --code-sha "$V2_SHA"' in text
+    # No parallel download through the REST API, no inference, no TEST.
+    assert "actions/download-artifact" not in text
+    assert "--prefix phase1b-factcg-v2-encrypted- --expect 248" in text
+    assert "run_shard" not in text.split("git diff")[0] and "fetch_dev.py" not in text
+    assert "split: test" not in text.lower() and "--split test" not in text.lower()
+    assert "--require-hashes" in text
+
+
+def test_recovery_evaluation_reads_only_the_verified_runs() -> None:
+    text = EVALUATE_WORKFLOW.read_text(encoding="utf-8")
+    run_ids = set(re.findall(r'run_artifacts\.py --run-id "(\$[A-Z0-9_]+)"', text))
+    assert run_ids == {"$V2_RUN_ID", "$BASELINE_RUN_ID"}
+    secrets = set(re.findall(r"secrets\.([A-Z0-9_]+)", text))
+    assert secrets == {"PHASE1B_ARTIFACT_ENCRYPTION_KEY", "PHASE1B_GOLD_LABEL_ENCRYPTION_KEY"}
+
+
+def test_confirmation_accepts_the_report_of_the_recovery_evaluation() -> None:
+    text = CONFIRM_WORKFLOW.read_text(encoding="utf-8")
+    workflow = yaml.load(text, Loader=yaml.BaseLoader)
+    inputs = workflow["on"]["workflow_dispatch"]["inputs"]
+    assert inputs["eval_run_id"]["required"] == "false"
+    assert ".github/workflows/phase1b-dev-factcg-v2-evaluate.yml" in text
+    assert 'evaluation["display_title"] == title' in text
+    assert 'git diff --exit-code "$report_sha" HEAD' in text
+    assert "actions/download-artifact" not in text
+    run_ids = set(re.findall(r'run_artifacts\.py --run-id "(\$[A-Z0-9_]+)"', text))
+    assert run_ids == {"$V2_RUN_ID", "$REPORT_RUN_ID", "$BASELINE_RUN_ID"}
+    assert "--name phase1b-factcg-v2-eval --expect 1" in text
