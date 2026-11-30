@@ -9,7 +9,10 @@ one at a time, so each row isolates one contribution:
 * A1 lexical retrieval (top-4 sentences, 1 neighbor), claim verified whole;
 * A2 A1 + claim decomposition (minimum over claim sentences);
 * A3 cross-encoder reranker instead of lexical retrieval, claim whole;
-* A4 A3 + claim decomposition.
+* A4 A3 + claim decomposition;
+* F1 FactCG (official protocol) on the lexically retrieved evidence, claim whole;
+* F2 FactCG on the reranker-selected evidence, claim whole
+  (compared with the FactCG whole-document scores of the same run).
 
 Reported per variant: AUROC with the paired bootstrap interval of the difference to A0,
 cross-fitted balanced accuracy, seconds per pair, and the three-way decision mix at the
@@ -47,6 +50,7 @@ def main() -> None:
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--per-class", type=int, default=200)
     parser.add_argument("--workdir", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     from scripts.benchmarks.phase1b import factcg_next_pipeline as pipe
     from scripts.benchmarks.phase1b.factcg_next_scorers import NliVerifier
@@ -104,6 +108,44 @@ def main() -> None:
             "mean_evidence_sentences": sum(v.evidence_sentences for v in verdicts) / len(rows),
         }
         print(json.dumps({name: results[name]["auroc"]}))
+    # FactCG + retrieval / + reranking: same evidence selection, official FactCG protocol.
+    from scripts.benchmarks.phase1b.run_shard import run_inference
+
+    factcg = json.loads((args.workdir / "scores-factcg.json").read_text())
+    factcg_ref = [factcg["support"][r["id"]] for r in rows]
+    results["F0-factcg-whole-document"] = {
+        "auroc": _auroc(labels, factcg_ref),
+        "balanced_accuracy_crossfit": pilot.crossfit_balanced_accuracy(factcg_ref, labels),
+        "seconds_per_pair": factcg["seconds"] / len(rows),
+    }
+    for name, relevance in (
+        ("F1-factcg-lexical", pipe.lexical_relevance),
+        ("F2-factcg-reranker", reranker),
+    ):
+        started = time.perf_counter()
+        selected = []
+        for r in rows:
+            sentences = [s.strip() for s in sent_tokenize(r["doc"]) if s.strip()]
+            if len(sentences) > 4:
+                chosen = pipe.select_evidence(
+                    sentences, relevance(r["claim"], sentences), top_k=4, neighbors=1
+                )
+                evidence = " ".join(sentences[i] for i in chosen)
+            else:
+                evidence = " ".join(sentences)
+            selected.append((r["id"], {"doc": evidence, "claim": r["claim"], "dataset": "DocNLI"}))
+        scored, _ = run_inference(selected, model_id="factcg")
+        by_id = {row["record_id"]: float(row["score"]) for row in scored}
+        support = [by_id[r["id"]] for r in rows]
+        results[name] = {
+            "auroc": _auroc(labels, support),
+            "auroc_minus_f0_ci95": pilot.paired_auroc_interval(
+                support, factcg_ref, labels, pilot.REPLICATES, pilot.SEED
+            ),
+            "balanced_accuracy_crossfit": pilot.crossfit_balanced_accuracy(support, labels),
+            "seconds_per_pair": (time.perf_counter() - started) / len(rows),
+        }
+        print(json.dumps({name: results[name]["auroc"]}))
     report = {
         "schema_version": "factcg-next-ablation-v1",
         "nature": "external proxy on DocNLI; one verifier held fixed; selects nothing",
@@ -113,7 +155,8 @@ def main() -> None:
         "sample": {"per_class": args.per_class, "seed": pilot.SEED, "n": len(rows)},
         "results": results,
     }
-    (args.workdir / "ablation-report.json").write_text(json.dumps(report, indent=1, sort_keys=True))
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=1, sort_keys=True))
 
 
 if __name__ == "__main__":

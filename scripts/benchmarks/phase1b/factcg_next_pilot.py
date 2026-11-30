@@ -71,13 +71,15 @@ def _logit(p: float) -> float:
     return math.log(p / (1 - p))
 
 
-def crossfit_predictions(
+def crossfit_thresholds(
     scores: Sequence[float], labels: Sequence[int], folds: int = 5
-) -> list[int]:
-    """One threshold per fold, chosen to maximize balanced accuracy on the other folds."""
+) -> tuple[list[int], list[float]]:
+    """Fold of every pair and, per fold, the threshold maximizing BA on the other folds."""
     order = sorted(range(len(scores)), key=lambda i: (labels[i], i))
-    fold = {i: k % folds for k, i in enumerate(order)}
-    predictions = [0] * len(scores)
+    fold = [0] * len(scores)
+    for k, i in enumerate(order):
+        fold[i] = k % folds
+    thresholds = []
     for f in range(folds):
         train = [i for i in range(len(scores)) if fold[i] != f]
         pos = [i for i in train if labels[i] == 1]
@@ -91,10 +93,22 @@ def crossfit_predictions(
             ) / 2
             if ba > best_ba:
                 best, best_ba = t, ba
-        for i in range(len(scores)):
-            if fold[i] == f:
-                predictions[i] = int(scores[i] > best)
-    return predictions
+        thresholds.append(best)
+    return fold, thresholds
+
+
+def apply_thresholds(
+    scores: Sequence[float], fold: Sequence[int], thresholds: Sequence[float]
+) -> list[int]:
+    return [int(s > thresholds[f]) for s, f in zip(scores, fold, strict=True)]
+
+
+def crossfit_predictions(
+    scores: Sequence[float], labels: Sequence[int], folds: int = 5
+) -> list[int]:
+    """One threshold per fold, chosen to maximize balanced accuracy on the other folds."""
+    fold, thresholds = crossfit_thresholds(scores, labels, folds)
+    return apply_thresholds(scores, fold, thresholds)
 
 
 def balanced_accuracy(predictions: Sequence[int], labels: Sequence[int]) -> float:
@@ -283,7 +297,15 @@ def _load_rows(data: Path, sha256: str, per_class: int) -> list[dict[str, Any]]:
     return sample(pq.read_table(data).to_pylist(), per_class, SEED)
 
 
-def score_model(rows: list[dict[str, Any]], model: str) -> dict[str, Any]:
+VARIANTS = {
+    "fixed": {"pinned_tokenizer": True, "per_claim_budget": True},
+    "only-f1": {"pinned_tokenizer": True, "per_claim_budget": False},
+    "only-f2": {"pinned_tokenizer": False, "per_claim_budget": True},
+    "none": {"pinned_tokenizer": False, "per_claim_budget": False},
+}
+
+
+def score_model(rows: list[dict[str, Any]], model: str, variant: str = "fixed") -> dict[str, Any]:
     """Score every pair with one model; run one model per process for its peak memory."""
     from scripts.benchmarks.phase1b.factcg_v2 import resident_memory_mb
 
@@ -309,7 +331,9 @@ def score_model(rows: list[dict[str, Any]], model: str) -> dict[str, Any]:
         from scripts.benchmarks.phase1b.vendor_nltk import sent_tokenize
 
         prepare_nltk_runtime(load_nltk_pin(), Path(os.environ["PHASE1B_NLTK_DATA"]))
-        verifier = NliVerifier(model)
+        fixes = VARIANTS[variant]
+        verifier = NliVerifier(model, **fixes)
+        out["variant"] = {"name": variant, **fixes}
         verdicts = {}
         latencies = []
         for r in rows:
@@ -341,6 +365,7 @@ def main() -> None:
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--per-class", type=int, default=200)
     parser.add_argument("--model", choices=MODELS)
+    parser.add_argument("--variant", choices=tuple(VARIANTS), default="fixed")
     parser.add_argument("--workdir", required=True, type=Path)
     args = parser.parse_args()
     rows = _load_rows(args.data, args.sha256, args.per_class)
@@ -348,7 +373,9 @@ def main() -> None:
     if args.command == "score":
         if not args.model:
             raise SystemExit("--model is required for score")
-        result = score_model(rows, args.model)
+        if args.variant != "fixed" and args.model not in ("deberta-nli", "modernbert-nli"):
+            raise SystemExit("F1/F2 variants apply to the three-class NLI adapter only")
+        result = score_model(rows, args.model, args.variant)
         (args.workdir / f"scores-{args.model}.json").write_text(json.dumps(result, sort_keys=True))
         print(json.dumps({"model": args.model, "seconds": result["seconds"]}))
         return

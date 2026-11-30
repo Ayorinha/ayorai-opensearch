@@ -134,7 +134,16 @@ def combine_windows(probabilities: Sequence[Sequence[float]], index: dict[str, i
 class NliVerifier:
     """A pinned three-class NLI model applied window by window (CPU, float32)."""
 
-    def __init__(self, name: str, *, batch_size: int = 4) -> None:
+    def __init__(
+        self,
+        name: str,
+        *,
+        batch_size: int = 4,
+        pinned_tokenizer: bool = True,
+        per_claim_budget: bool = True,
+    ) -> None:
+        """``pinned_tokenizer`` (F1) and ``per_claim_budget`` (F2) exist only so the
+        factorial ablation can reproduce the pre-fix behaviour; both default to fixed."""
         import torch
         from huggingface_hub import snapshot_download
         from transformers import AutoModelForSequenceClassification
@@ -148,7 +157,13 @@ class NliVerifier:
             revision=spec["revision"],
             allow_patterns=["*.json", "*.safetensors", "spm.model", "*.txt"],
         )
-        self.tokenizer = load_pinned_tokenizer(Path(path))
+        if pinned_tokenizer:
+            self.tokenizer = load_pinned_tokenizer(Path(path))
+        else:  # pre-F1 behaviour, ablation only
+            from transformers import AutoTokenizer
+
+            self.tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=True)
+        self.per_claim_budget = per_claim_budget
         self.model = AutoModelForSequenceClassification.from_pretrained(
             path, local_files_only=True, trust_remote_code=False, torch_dtype=torch.float32
         ).eval()
@@ -161,9 +176,12 @@ class NliVerifier:
     def score(self, doc: str, claim: str, sent_tokenize: Callable[[str], list[str]]) -> Verdict:
         special = self.tokenizer.num_special_tokens_to_add(pair=True)
         max_length = self.spec["max_length"]
-        budget, claim_truncated = window_budget(
-            max_length, self._count(claim), special, self.spec["budget"]
-        )
+        if self.per_claim_budget:
+            budget, claim_truncated = window_budget(
+                max_length, self._count(claim), special, self.spec["budget"]
+            )
+        else:  # pre-F2 behaviour, ablation only: fixed budget, evidence may be cut
+            budget, claim_truncated = self.spec["budget"], False
         windows = pack_sentences(sent_tokenize(doc), self._count, budget)
         truncated = sum(self._count(w) > budget for w in windows)
         rows: list[list[float]] = []

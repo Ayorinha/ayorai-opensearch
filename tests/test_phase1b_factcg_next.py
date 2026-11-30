@@ -343,7 +343,21 @@ def test_f1_nli_tokenizer_is_loaded_from_the_pinned_tokenizer_json() -> None:
     10 of the 800 pilot texts (spurious [UNK]); the pinned tokenizer.json must be used."""
     source = inspect.getsource(scorers.NliVerifier.__init__)
     assert "load_pinned_tokenizer" in source
-    assert "AutoTokenizer" not in inspect.getsource(scorers)
+    defaults = inspect.signature(scorers.NliVerifier.__init__).parameters
+    # Both fixes are on by default; the pre-fix paths exist only for the factorial ablation.
+    assert defaults["pinned_tokenizer"].default is True
+    assert defaults["per_claim_budget"].default is True
+    assert source.index("if pinned_tokenizer:") < source.index("AutoTokenizer")
+
+
+def test_factorial_variants_cover_the_four_conditions_and_fixed_is_the_default() -> None:
+    assert pilot.VARIANTS == {
+        "fixed": {"pinned_tokenizer": True, "per_claim_budget": True},
+        "only-f1": {"pinned_tokenizer": True, "per_claim_budget": False},
+        "only-f2": {"pinned_tokenizer": False, "per_claim_budget": True},
+        "none": {"pinned_tokenizer": False, "per_claim_budget": False},
+    }
+    assert inspect.signature(pilot.score_model).parameters["variant"].default == "fixed"
 
 
 @pytest.mark.parametrize(
@@ -400,13 +414,15 @@ def test_comparison_of_identical_runs_shows_no_change() -> None:
     scores = {r["id"]: 0.4 * r["label"] + 0.6 * rng.random() for r in rows}
     out = compare.compare_model(rows, _run(scores), _run(dict(scores)), 200)
     assert out["scores_changed"] == 0 and out["max_abs_score_change"] == 0
-    assert out["paired_bootstrap_ci95_after_minus_before"] == {
-        "balanced_accuracy": [0.0, 0.0],
-        "auroc": [0.0, 0.0],
-    }
-    for row in out["predictions"].values():
-        assert row["corrected"] == row["worsened"] == 0
-    assert all(v["absolute_points"] == 0 for v in out["change"].values())
+    assert out["changed_pairs"] == [] and out["refit_flips_with_unchanged_score"] == 0
+    for policy in out["policies"].values():
+        assert policy["paired_bootstrap_ci95_after_minus_before"] == {
+            "balanced_accuracy": [0.0, 0.0],
+            "auroc": [0.0, 0.0],
+        }
+        for row in policy["predictions"].values():
+            assert row["corrected"] == row["worsened"] == 0
+        assert all(v["absolute_points"] == 0 for v in policy["change"].values())
 
 
 def test_comparison_counts_corrected_and_worsened_predictions() -> None:
@@ -414,14 +430,27 @@ def test_comparison_counts_corrected_and_worsened_predictions() -> None:
     noisy = {r["id"]: (0.9 if r["label"] else 0.1) if int(r["id"][1:]) % 4 else 0.5 for r in rows}
     clean = {r["id"]: 0.9 if r["label"] else 0.1 for r in rows}
     out = compare.compare_model(rows, _run(noisy), _run(clean), 200)
-    assert out["after"]["balanced_accuracy"] == 1.0
-    total = sum(
-        v["corrected"] + v["worsened"] + v["unchanged"] for v in out["predictions"].values()
-    )
-    assert total == 100
-    assert sum(v["worsened"] for v in out["predictions"].values()) == 0
-    assert out["change"]["balanced_accuracy"]["absolute_points"] >= 0
-    assert out["scores_changed"] == 25
+    policy = out["policies"]["fixed_0_5"]
+    assert policy["after"]["balanced_accuracy"] == 1.0
+    flips = policy["predictions"].values()
+    assert sum(v["corrected"] + v["worsened"] + v["unchanged"] for v in flips) == 100
+    assert sum(v["worsened"] for v in flips) == 0
+    assert policy["change"]["balanced_accuracy"]["absolute_points"] >= 0
+    assert out["scores_changed"] == 25 and len(out["changed_pairs"]) == 25
+
+
+def test_frozen_thresholds_attribute_every_flip_to_a_score_change() -> None:
+    """Regression test for the comparison flaw: refitted thresholds flip unchanged pairs."""
+    rng = random.Random(9)
+    rows = [{"id": f"r{i}", "label": int(i < 100)} for i in range(200)]
+    before = {r["id"]: min(1.0, max(0.0, 0.3 * r["label"] + 0.7 * rng.random())) for r in rows}
+    after = dict(before)
+    for key in list(after)[:5]:
+        after[key] = 1 - after[key]  # five real score changes
+    out = compare.compare_model(rows, _run(before), _run(after), 100)
+    frozen = out["policies"]["frozen_before"]["predictions"]
+    flips = sum(v["corrected"] + v["worsened"] for v in frozen.values())
+    assert flips <= out["scores_changed"] == 5
 
 
 # --- robustness properties of the pipeline (fake verifier, deterministic) ----------------------

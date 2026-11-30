@@ -6,8 +6,15 @@ pinned sample. For each model: accuracy, balanced accuracy, macro precision, mac
 macro F1, per-class F1 and AUROC before and after, the absolute and relative change,
 how many predictions were corrected, worsened or unchanged (per class), the exact
 McNemar test on paired correctness, and paired bootstrap 95% intervals (class-stratified,
-same seed) of the change in balanced accuracy and AUROC. Thresholds are cross-fitted
-inside each run exactly as in the pilot, so a change can come from scores or threshold.
+same seed) of the change in balanced accuracy and AUROC. Three threshold policies are
+reported, because re-fitting thresholds on each run turns tiny score changes into
+prediction flips (observed: 14 of 15 flips of the first comparison came from pairs whose
+score did not change):
+
+* ``refit``: thresholds cross-fitted inside each run (the pilot's own procedure);
+* ``frozen_before``: the before-run's per-fold thresholds applied to both runs, so every
+  flip is caused by a score change;
+* ``fixed_0_5``: one threshold of 0.5 for both runs.
 Also: the largest absolute score change and how many pairs changed score at all, which
 separates a real effect from floating-point noise.
 """
@@ -78,15 +85,14 @@ def paired_bootstrap(
     return out
 
 
-def compare_model(
-    rows: Sequence[dict[str, Any]], before: dict[str, Any], after: dict[str, Any], replicates: int
+def _policy(
+    labels: Sequence[int],
+    s0: Sequence[float],
+    s1: Sequence[float],
+    p0: Sequence[int],
+    p1: Sequence[int],
+    replicates: int,
 ) -> dict[str, Any]:
-    ids = [r["id"] for r in rows]
-    labels = [r["label"] for r in rows]
-    s0 = [before["support"][i] for i in ids]
-    s1 = [after["support"][i] for i in ids]
-    p0 = pilot.crossfit_predictions(s0, labels)
-    p1 = pilot.crossfit_predictions(s1, labels)
     m0, m1 = _metrics(labels, s0, p0), _metrics(labels, s1, p1)
     change = {}
     for key, v0 in m0.items():
@@ -106,7 +112,6 @@ def compare_model(
             "worsened": sum(ok0[k] and not ok1[k] for k in members),
             "unchanged": sum(ok0[k] == ok1[k] for k in members),
         }
-    diffs = [abs(a - b) for a, b in zip(s0, s1, strict=True)]
     return {
         "before": m0,
         "after": m1,
@@ -116,9 +121,44 @@ def compare_model(
         "paired_bootstrap_ci95_after_minus_before": paired_bootstrap(
             labels, (s0, p0), (s1, p1), replicates, pilot.SEED
         ),
-        "scores_changed": sum(d > SCORE_TOLERANCE for d in diffs),
-        "max_abs_score_change": max(diffs),
     }
+
+
+def compare_model(
+    rows: Sequence[dict[str, Any]], before: dict[str, Any], after: dict[str, Any], replicates: int
+) -> dict[str, Any]:
+    ids = [r["id"] for r in rows]
+    labels = [r["label"] for r in rows]
+    s0 = [before["support"][i] for i in ids]
+    s1 = [after["support"][i] for i in ids]
+    fold, frozen = pilot.crossfit_thresholds(s0, labels)
+    policies = {
+        "refit": (pilot.crossfit_predictions(s0, labels), pilot.crossfit_predictions(s1, labels)),
+        "frozen_before": (
+            pilot.apply_thresholds(s0, fold, frozen),
+            pilot.apply_thresholds(s1, fold, frozen),
+        ),
+        "fixed_0_5": ([int(s > 0.5) for s in s0], [int(s > 0.5) for s in s1]),
+    }
+    diffs = [abs(a - b) for a, b in zip(s0, s1, strict=True)]
+    changed = [d > SCORE_TOLERANCE for d in diffs]
+    out: dict[str, Any] = {
+        "policies": {
+            name: _policy(labels, s0, s1, p0, p1, replicates) for name, (p0, p1) in policies.items()
+        },
+        "scores_changed": sum(changed),
+        "max_abs_score_change": max(diffs),
+        "changed_pairs": [
+            {"id": ids[k], "label": labels[k], "before": s0[k], "after": s1[k]}
+            for k in range(len(ids))
+            if changed[k]
+        ],
+    }
+    refit0, refit1 = policies["refit"]
+    out["refit_flips_with_unchanged_score"] = sum(
+        a != b and not c for a, b, c in zip(refit0, refit1, changed, strict=True)
+    )
+    return out
 
 
 def main() -> None:
