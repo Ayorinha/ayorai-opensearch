@@ -14,7 +14,7 @@ def _require_approved_preregistration() -> None:
 
 def evaluate(value):
     return value + 1
-'''
+"""
 
 HARDENED = '''\
 APPROVAL_LINE = "**Estado:** APROVADO pelo mantenedor"
@@ -52,7 +52,7 @@ def _require_approved_preregistration() -> None:
 
 def evaluate(value):
     return value + 1
-'''
+"""
 
 
 def test_allows_only_the_hardened_maintainer_gate_change() -> None:
