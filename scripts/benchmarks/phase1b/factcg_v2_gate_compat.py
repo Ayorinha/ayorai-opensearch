@@ -10,7 +10,9 @@ from pathlib import Path
 GATE_FUNCTIONS = {"preregistration_approved", "_require_approved_preregistration"}
 
 
-def _module(source: str) -> tuple[ast.Module, dict[str, ast.FunctionDef]]:
+def _module(
+    source: str,
+) -> tuple[ast.Module, dict[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
     tree = ast.parse(source)
     functions = {
         node.name: node
