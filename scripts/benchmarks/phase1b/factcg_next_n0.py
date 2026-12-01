@@ -139,6 +139,10 @@ def build_n0_report(
         "training_source": {
             "repo": DOCNLI_REPO,
             "revision": DOCNLI_REVISION,
+            "snapshot_status": (
+                "reproducible public snapshot; the model card identifies DocNLI as training "
+                "data but does not disclose the exact training commit"
+            ),
             "split": "train",
             "examples": training_examples,
             "unique_premises": unique_training_premises,
@@ -151,6 +155,10 @@ def build_n0_report(
             "min_shared": MIN_SHARED,
             "flag_rule": "at least one shared 13-gram; shorter texts compared as a whole",
             "exclusions": "none; overlap is reported as an interpretation caveat only",
+            "interpretation_limit": (
+                "this screen measures overlap against the pinned public snapshot; it is not "
+                "proof that the exact training snapshot or every training example is known"
+            ),
         },
         "overlap": report,
         "instance_level_output_published": False,
