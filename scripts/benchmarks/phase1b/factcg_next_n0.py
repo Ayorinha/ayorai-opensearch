@@ -13,7 +13,12 @@ import json
 from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
+import sys
 from typing import Any
+
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from scripts.benchmarks.phase1b.calibration_v2 import split_dev_a_b
 from scripts.benchmarks.phase1b.calibration_v2.aggregate import COHORTS
