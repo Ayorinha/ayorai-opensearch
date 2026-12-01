@@ -182,6 +182,10 @@ def main() -> None:
     parser.add_argument("--source-run-id", required=True)
     args = parser.parse_args()
 
+    from scripts.benchmarks.phase1b.factcg_next_dev_eval import require_approved_preregistration
+
+    require_approved_preregistration()
+
     from huggingface_hub import snapshot_download
 
     dataset_dir = args.dataset_dir or Path(
