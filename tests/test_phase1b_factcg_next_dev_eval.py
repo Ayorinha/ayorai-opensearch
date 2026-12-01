@@ -204,7 +204,11 @@ def test_n0_uses_only_dev_a_documents_and_publishes_aggregates() -> None:
 def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() -> None:
     from scripts.benchmarks.phase1b.common import canonical_json, sha256_bytes
     from scripts.benchmarks.phase1b.encrypt_artifact import encrypt_bytes
-    from scripts.benchmarks.phase1b.factcg_next_n0 import DOCNLI_REPO, DOCNLI_REVISION
+    from scripts.benchmarks.phase1b.factcg_next_n0 import (
+        DOCNLI_REPO,
+        DOCNLI_REVISION,
+        DOCNLI_TRAIN_EXAMPLES,
+    )
     from scripts.benchmarks.phase1b.factcg_next_scorers import NLI_MODELS
     from scripts.benchmarks.phase1b.score_cache import (
         build_gold_label_cache,
@@ -347,6 +351,13 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
             "repo": DOCNLI_REPO,
             "revision": DOCNLI_REVISION,
             "split": "train",
+            "examples": DOCNLI_TRAIN_EXAMPLES,
+            "unique_premises": 1,
+            "premise_ngram_count": 1,
+            "files": [
+                {"name": f"train-{index}.parquet", "sha256": "b" * 64}
+                for index in range(4)
+            ],
         },
         "instance_level_output_published": False,
         "overlap": {"n": 13, "min_shared": 1, "groups": {}},
