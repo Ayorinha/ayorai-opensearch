@@ -55,6 +55,7 @@ from scripts.benchmarks.phase1b.factcg_r3_stats import (  # noqa: E402
     bootstrap_p_one_sided,
     cohort_heterogeneity,
     one_sided_lower_bound,
+    preregistration_approved,
 )
 from scripts.benchmarks.phase1b.factcg_v2_eval import (  # noqa: E402
     BOOTSTRAP_REPLICATES,
@@ -88,7 +89,7 @@ DEV_A_REPORT_SHA256 = "49d4d4689f3312dc3606e13cc4eccf93ecfbde16ef06c0f9fd10eb365
 
 def require_approved_preregistration(root: Path = ROOT) -> None:
     text = (root / PREREGISTRATION).read_text(encoding="utf-8")
-    if APPROVAL_LINE not in text:
+    if not preregistration_approved(text, APPROVAL_LINE):
         raise SystemExit(f"{PREREGISTRATION} is not approved by the maintainer")
 
 

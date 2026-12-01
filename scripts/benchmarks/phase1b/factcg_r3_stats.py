@@ -189,3 +189,19 @@ def auroc_needed_for_ba(balanced_accuracy: float) -> float:
     if not 0 < balanced_accuracy < 1:
         raise ValueError("balanced accuracy must be in (0, 1)")
     return _normal_cdf(2.0 * _normal_quantile(balanced_accuracy) / math.sqrt(2.0))
+
+
+def preregistration_approved(
+    text: str, approval_prefix: str = "**Estado:** APROVADO pelo mantenedor"
+) -> bool:
+    """True only if the document's status line, the first line starting with
+    ``**Estado:**``, starts with the approval prefix.
+
+    A substring search is not enough: instructions in the document that quote the
+    approval line (for example "replace the status with **Estado:** APROVADO ...")
+    would satisfy it while the status is still PROPOSTA.
+    """
+    for line in text.splitlines():
+        if line.startswith("**Estado:**"):
+            return line.startswith(approval_prefix)
+    return False

@@ -289,9 +289,10 @@ def test_h1_pins_the_recorded_dev_a_report() -> None:
 def test_h1_refuses_without_maintainer_approval(tmp_path) -> None:
     text = PREREG.read_text(encoding="utf-8")
     assert "**Estado:** PROPOSTA" in text
-    if factcg_r3_confirm.APPROVAL_LINE not in text:
-        with pytest.raises(SystemExit, match="not approved"):
-            factcg_r3_confirm.require_approved_preregistration()
+    # Strict: the document quotes the approval line in its instructions, which a
+    # substring check would have accepted while the status is still PROPOSTA.
+    with pytest.raises(SystemExit, match="not approved"):
+        factcg_r3_confirm.require_approved_preregistration()
     approved = tmp_path / factcg_r3_confirm.PREREGISTRATION
     approved.parent.mkdir(parents=True)
     approved.write_text("**Estado:** APROVADO pelo mantenedor em 2026-12-01.\n", encoding="utf-8")
@@ -332,3 +333,22 @@ def test_h1_workflow_contract() -> None:
     assert "run_shard.py \\\n" not in text.split("git diff")[0]  # no new inference
     secrets = set(__import__("re").findall(r"secrets\.([A-Z0-9_]+)", text))
     assert secrets == {"PHASE1B_ARTIFACT_ENCRYPTION_KEY", "PHASE1B_GOLD_LABEL_ENCRYPTION_KEY"}
+
+
+def test_preregistration_gate_reads_the_status_line_only() -> None:
+    from scripts.benchmarks.phase1b.factcg_r3_stats import preregistration_approved
+
+    proposed = (
+        "# T\n\n**Estado:** PROPOSTA.\n\nTroque por `**Estado:** APROVADO pelo mantenedor em X`.\n"
+    )
+    approved = "# T\n\n**Estado:** APROVADO pelo mantenedor em 2026-12-02.\n"
+    quoted_first = "Exemplo: **Estado:** APROVADO pelo mantenedor\n**Estado:** PROPOSTA\n"
+    assert preregistration_approved(proposed) is False
+    assert preregistration_approved(approved) is True
+    assert preregistration_approved(quoted_first) is False  # only a line that starts with it counts
+    assert preregistration_approved("no status line") is False
+    for doc in (
+        "docs/benchmarks/PREREG-FACTCG-R3-H1-DEVB.md",
+        "docs/benchmarks/PREREG-FACTCG-NEXT-N7-N8-DEVA.md",
+    ):
+        assert preregistration_approved((ROOT / doc).read_text(encoding="utf-8")) is False
