@@ -61,8 +61,9 @@ def test_dev_a_inference_scores_only_the_frozen_partition() -> None:
         for cohort in COHORTS
         for i in range(12)
     ]
-    ids = [row["record_id"] for row in rows]
-    cohorts = [row["dataset"] for row in rows]
+    ordered_rows = sorted(rows, key=lambda row: row["record_id"])
+    ids = [row["record_id"] for row in ordered_rows]
+    cohorts = [row["dataset"] for row in ordered_rows]
     manifest = {
         "schema_version": MANIFEST_SCHEMA_VERSION,
         "split": "dev",
@@ -167,10 +168,10 @@ def test_n0_uses_only_dev_a_documents_and_publishes_aggregates() -> None:
     manifest["manifest_sha256"] = sha256_bytes(canonical_json(manifest))
     split, _ = split_dev_a_b(ids, cohorts)
     dev_a_doc = next(
-        row["doc"] for row in rows if split[row["record_id"]] == "DEV-A"
+        row["doc"] for row in ordered_rows if split[row["record_id"]] == "DEV-A"
     )
     dev_b_doc = next(
-        row["doc"] for row in rows if split[row["record_id"]] == "DEV-B"
+        row["doc"] for row in ordered_rows if split[row["record_id"]] == "DEV-B"
     )
 
     def run(training_doc):
@@ -220,6 +221,9 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
             ids.append(record_id)
             cohorts.append(cohort)
             gold[record_id] = int(index % 3 != 0)
+    ordered = sorted(zip(ids, cohorts, strict=True))
+    ids = [record_id for record_id, _ in ordered]
+    cohorts = [cohort for _, cohort in ordered]
     split, split_sha = split_dev_a_b(ids, cohorts)
     dev_a = {record_id for record_id, part in split.items() if part == "DEV-A"}
     dataset_revision = "immutable-dev-revision"
