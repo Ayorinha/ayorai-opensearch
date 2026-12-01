@@ -135,8 +135,22 @@ jobs:
         run: |
           set -euo pipefail
           DATASET_REVISION="$(python -c 'import json; print(json.load(open("/tmp/phase1b-manifest/phase1b-manifest.json"))["dataset_revision"])')"
-          python scripts/benchmarks/phase1b/factcg_next_infer_dev_a.py             --dataset-path "$INFERENCE_DATA"             --manifest /tmp/phase1b-manifest/phase1b-manifest.json             --model deberta-nli --source-run-id "$SOURCE_RUN_ID"             --code-sha "$GITHUB_SHA"             --nltk-data-dir "$NLTK_DATA_DIR"             --output /tmp/phase1b-private-deberta-nli.json
-          python scripts/benchmarks/phase1b/encrypt_artifact.py             --input /tmp/phase1b-private-deberta-nli.json             --output /tmp/phase1b-nli-encrypted/deberta-nli.json             --run-id "$GITHUB_RUN_ID"             --model-revision b3546ea6b0346eb6f8d5d68b13c7dc6d0376b3d7             --shard-id deberta-nli             --dataset-revision "$DATASET_REVISION"             --code-sha "$GITHUB_SHA"
+          MODEL_REVISION="$(python -c 'from scripts.benchmarks.phase1b.factcg_next_scorers import NLI_MODELS; print(NLI_MODELS["deberta-nli"]["revision"])')"
+          python scripts/benchmarks/phase1b/factcg_next_infer_dev_a.py \
+            --dataset-path "$INFERENCE_DATA" \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --model deberta-nli --source-run-id "$SOURCE_RUN_ID" \
+            --code-sha "$GITHUB_SHA" \
+            --nltk-data-dir "$NLTK_DATA_DIR" \
+            --output /tmp/phase1b-private-deberta-nli.json
+          python scripts/benchmarks/phase1b/encrypt_artifact.py \
+            --input /tmp/phase1b-private-deberta-nli.json \
+            --output /tmp/phase1b-nli-encrypted/deberta-nli.json \
+            --run-id "$GITHUB_RUN_ID" \
+            --model-revision "$MODEL_REVISION" \
+            --shard-id deberta-nli \
+            --dataset-revision "$DATASET_REVISION" \
+            --code-sha "$GITHUB_SHA"
           rm -f /tmp/phase1b-private-deberta-nli.json
 
       - name: Infer ModernBERT-NLI on DEV-A only; encrypt before artifact handling
@@ -145,8 +159,22 @@ jobs:
         run: |
           set -euo pipefail
           DATASET_REVISION="$(python -c 'import json; print(json.load(open("/tmp/phase1b-manifest/phase1b-manifest.json"))["dataset_revision"])')"
-          python scripts/benchmarks/phase1b/factcg_next_infer_dev_a.py             --dataset-path "$INFERENCE_DATA"             --manifest /tmp/phase1b-manifest/phase1b-manifest.json             --model modernbert-nli --source-run-id "$SOURCE_RUN_ID"             --code-sha "$GITHUB_SHA"             --nltk-data-dir "$NLTK_DATA_DIR"             --output /tmp/phase1b-private-modernbert-nli.json
-          python scripts/benchmarks/phase1b/encrypt_artifact.py             --input /tmp/phase1b-private-modernbert-nli.json             --output /tmp/phase1b-nli-encrypted/modernbert-nli.json             --run-id "$GITHUB_RUN_ID"             --model-revision ca476cb923a8637073d4ceb0f19f7fc236e260d4             --shard-id modernbert-nli             --dataset-revision "$DATASET_REVISION"             --code-sha "$GITHUB_SHA"
+          MODEL_REVISION="$(python -c 'from scripts.benchmarks.phase1b.factcg_next_scorers import NLI_MODELS; print(NLI_MODELS["modernbert-nli"]["revision"])')"
+          python scripts/benchmarks/phase1b/factcg_next_infer_dev_a.py \
+            --dataset-path "$INFERENCE_DATA" \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --model modernbert-nli --source-run-id "$SOURCE_RUN_ID" \
+            --code-sha "$GITHUB_SHA" \
+            --nltk-data-dir "$NLTK_DATA_DIR" \
+            --output /tmp/phase1b-private-modernbert-nli.json
+          python scripts/benchmarks/phase1b/encrypt_artifact.py \
+            --input /tmp/phase1b-private-modernbert-nli.json \
+            --output /tmp/phase1b-nli-encrypted/modernbert-nli.json \
+            --run-id "$GITHUB_RUN_ID" \
+            --model-revision "$MODEL_REVISION" \
+            --shard-id modernbert-nli \
+            --dataset-revision "$DATASET_REVISION" \
+            --code-sha "$GITHUB_SHA"
           rm -f /tmp/phase1b-private-modernbert-nli.json "$INFERENCE_DATA"
 
       - name: Upload encrypted DEV-A NLI scores only
