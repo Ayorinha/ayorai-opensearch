@@ -37,6 +37,12 @@ Claude deve:
 - Confirmar que os arquivos de protocolo e as linhas de estado dos pré-registros estão aprovados. Não editar os pré-registros para fazer um gate passar.
 - Confirmar que nenhum outro run concorrente do mesmo estudo está em andamento.
 
+## Validade dos artefatos (conferida em 2026-12-01)
+
+- Run DEV base `46191173647`: manifesto cifrado expira em **2026-12-05 18:23:13 BRT**; entrada de inferência cifrada expira em **2026-12-05 18:23:15 BRT**. Cache de scores expira em 2026-12-29 e cache de rótulos em 2026-12-28.
+- Run v2 `46274781419`: 248 artefatos de shards cifrados, todos disponíveis na consulta; o primeiro expira em **2026-12-06 11:51:41 BRT**. O conjunto completo tinha 251 artefatos na consulta.
+- Essas datas são observações, não garantias. Claude deve consultar os artefatos novamente imediatamente antes de cada execução. Se manifesto, entrada ou qualquer shard necessário estiver expirado/ausente, parar e pedir nova decisão; não recriar dados, não repetir o run original e não substituir artefatos automaticamente.
+
 ## Estudo D1 — primeira prioridade
 
 Origem registrada:
