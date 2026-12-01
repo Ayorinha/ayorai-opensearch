@@ -514,3 +514,51 @@ def test_failing_verifier_raises_instead_of_returning_a_score() -> None:
         pipe.verify_claim(
             "Alpha is red.", "Alpha.", sent_tokenize=_sents, verify=lambda e, c: (float("nan"), 0.1)
         )
+
+
+# --- numeric integrity and NLI label mapping -----------------------------------------------------
+
+
+def test_pipeline_rejects_non_finite_verifier_and_retrieval_scores() -> None:
+    with pytest.raises(ValueError, match="finite probability"):
+        pipe.verify_claim(
+            "Alpha is red.",
+            "Alpha is red.",
+            sent_tokenize=_sents,
+            verify=lambda evidence, claim: (float("nan"), 0.1),
+        )
+    with pytest.raises(ValueError, match="finite probability"):
+        pipe.verify_claim(
+            "Alpha is red.",
+            "Alpha is red.",
+            sent_tokenize=_sents,
+            verify=lambda evidence, claim: (0.9, float("inf")),
+        )
+    with pytest.raises(ValueError, match="relevance scores must be finite"):
+        pipe.select_evidence(["a", "b"], [0.1, float("nan")], top_k=1, neighbors=0)
+
+
+def test_pipeline_rejects_invalid_decision_thresholds() -> None:
+    with pytest.raises(ValueError, match="decision thresholds"):
+        pipe.decide(0.8, 0.1, support_threshold=float("nan"), contradiction_threshold=0.5)
+    with pytest.raises(ValueError, match="decision thresholds"):
+        pipe.decide(0.8, 0.1, support_threshold=0.5, contradiction_threshold=1.1)
+
+
+def test_nli_label_mapping_rejects_duplicate_or_non_contiguous_indices() -> None:
+    with pytest.raises(ValueError):
+        scorers.label_indices({0: "entailment", 1: "neutral", 2: "neutral", 3: "contradiction"})
+    with pytest.raises(ValueError):
+        scorers.label_indices({1: "entailment", 2: "neutral", 3: "contradiction"})
+    assert scorers.label_indices({2: "contradiction", 0: "entailment", 1: "neutral"}) == {
+        "entailment": 0,
+        "neutral": 1,
+        "contradiction": 2,
+    }
+
+
+def test_sentence_packer_rejects_invalid_token_counts() -> None:
+    with pytest.raises(ValueError, match="token counts"):
+        scorers.pack_sentences(["sentence"], lambda _: -1, 10)
+    with pytest.raises(ValueError, match="token counts"):
+        scorers.pack_sentences(["sentence"], lambda _: 1.5, 10)
