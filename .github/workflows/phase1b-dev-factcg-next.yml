@@ -77,13 +77,14 @@ jobs:
           gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" > /tmp/phase1b-source-run.json
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
           run = json.loads(Path("/tmp/phase1b-source-run.json").read_text())
           assert run["path"] == ".github/workflows/phase1b-dev-full.yml", run["path"]
           assert run["head_branch"] == "main"
           assert run["event"] == "workflow_dispatch"
           assert run["status"] == "completed" and run["conclusion"] == "success"
-          assert run["head_sha"] == "${SOURCE_CODE_SHA}"
+          assert run["head_sha"] == os.environ["SOURCE_CODE_SHA"]
           assert run["head_repository"]["full_name"] == run["repository"]["full_name"]
           print("SOURCE_DEV_RUN_VERIFIED")
           PY
