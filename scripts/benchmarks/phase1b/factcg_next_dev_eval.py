@@ -473,10 +473,15 @@ def evaluate_protected_artifacts(
 
     baseline: dict[str, dict[str, float]] = {}
     for model in ("factcg", "minicheck"):
-        baseline[model] = {
-            row["record_id"]: float(row["score"])
+        selected = [
+            row
             for row in cache["models"][model]["records"]
             if row["record_id"] in expected_dev_a
+        ]
+        if any(row["cohort"] != cohort_by_id[row["record_id"]] for row in selected):
+            raise ValueError(f"baseline {model} cohort does not match the DEV manifest")
+        baseline[model] = {
+            row["record_id"]: float(row["score"]) for row in selected
         }
         if set(baseline[model]) != expected_dev_a:
             raise ValueError(f"baseline {model} cache does not cover DEV-A exactly")
