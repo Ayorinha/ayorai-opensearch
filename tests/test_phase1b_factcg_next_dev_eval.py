@@ -223,19 +223,20 @@ def test_refuses_without_maintainer_approval(tmp_path) -> None:
     proposal = tmp_path / ev.PREREGISTRATION
     proposal.parent.mkdir(parents=True)
     proposal.write_text(
-        "**Estado:** PROPOSTA.\\nTroque por `**Estado:** APROVADO pelo mantenedor em AAAA-MM-DD.`.\\n",
+        "**Estado:** PROPOSTA.\n"
+        "Troque por `**Estado:** APROVADO pelo mantenedor em AAAA-MM-DD.`.\n",
         encoding="utf-8",
     )
     with pytest.raises(SystemExit, match="not approved"):
         ev.require_approved_preregistration(tmp_path)
 
-    approved = "**Estado:** APROVADO pelo mantenedor em 2026-12-01.\\n"
+    approved = "**Estado:** APROVADO pelo mantenedor em 2026-12-01.\n"
     assert ev.preregistration_approved(approved) is True
-    quoted = "> **Estado:** APROVADO pelo mantenedor em 2026-12-01.\\n"
+    quoted = "> **Estado:** APROVADO pelo mantenedor em 2026-12-01.\n"
     assert ev.preregistration_approved(quoted) is False
-    fenced = "```markdown\\n**Estado:** APROVADO pelo mantenedor em 2026-12-01.\\n```\\n"
+    fenced = "```markdown\n**Estado:** APROVADO pelo mantenedor em 2026-12-01.\n```\n"
     assert ev.preregistration_approved(fenced) is False
-    duplicate = approved + "**Estado:** PROPOSTA.\\n"
+    duplicate = approved + "**Estado:** PROPOSTA.\n"
     assert ev.preregistration_approved(duplicate) is False
     proposal.write_text(approved, encoding="utf-8")
     ev.require_approved_preregistration(tmp_path)
