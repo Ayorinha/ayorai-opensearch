@@ -20,9 +20,9 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.benchmarks.phase1b.calibration_v2 import split_dev_a_b
-from scripts.benchmarks.phase1b.calibration_v2.aggregate import COHORTS
-from scripts.benchmarks.phase1b.common import (
+from scripts.benchmarks.phase1b.calibration_v2 import split_dev_a_b  # noqa: E402
+from scripts.benchmarks.phase1b.calibration_v2.aggregate import COHORTS  # noqa: E402
+from scripts.benchmarks.phase1b.common import (  # noqa: E402
     MANIFEST_SCHEMA_VERSION,
     RECORD_ID_METHOD,
     canonical_json,
@@ -30,7 +30,7 @@ from scripts.benchmarks.phase1b.common import (
     sha256_bytes,
     sha256_file,
 )
-from scripts.benchmarks.phase1b.factcg_next_contamination import overlap_report, shingles
+from scripts.benchmarks.phase1b.factcg_next_contamination import overlap_report, shingles  # noqa: E402
 
 DOCNLI_REPO = "tasksource/doc-nli"
 DOCNLI_REVISION = "9b32389b6e21e232b8114f259f762f91fb486aff"
