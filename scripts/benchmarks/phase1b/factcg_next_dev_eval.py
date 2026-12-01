@@ -398,6 +398,8 @@ def evaluate_protected_artifacts(
             private.get("schema_version") != "phase1b-factcg-next-nli-dev-a-v1"
             or private.get("split") != "dev"
             or private.get("partition") != "DEV-A only"
+            or private.get("model") != model
+            or private.get("model_repo") != spec["repo"]
             or private.get("model_id") != model
             or private.get("shard_id") != model
             or private.get("model_revision") != spec["revision"]
@@ -407,6 +409,7 @@ def evaluate_protected_artifacts(
             or private.get("source_code_sha") != manifest.get("code_sha")
             or private.get("code_sha") != workflow_code_sha
             or private.get("document_count") != private.get("dev_a_count")
+            or private.get("record_count") != private.get("dev_a_count")
             or private.get("instance_level_output_published") is not False
         ):
             raise ValueError(f"private NLI package provenance mismatch for {model}")
@@ -513,6 +516,7 @@ def evaluate_protected_artifacts(
         training_source.get("repo") != DOCNLI_REPO
         or training_source.get("revision") != DOCNLI_REVISION
         or training_source.get("split") != "train"
+        or "exact training commit" not in str(training_source.get("snapshot_status", "")).lower()
         or training_source.get("examples") != DOCNLI_TRAIN_EXAMPLES
         or not isinstance(training_source.get("unique_premises"), int)
         or training_source.get("unique_premises", 0) <= 0
