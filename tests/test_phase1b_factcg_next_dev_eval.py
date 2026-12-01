@@ -124,6 +124,75 @@ def test_dev_a_inference_scores_only_the_frozen_partition() -> None:
     assert package["instance_level_output_published"] is False
 
 
+
+def test_n0_uses_only_dev_a_documents_and_publishes_aggregates() -> None:
+    from scripts.benchmarks.phase1b.common import (
+        MANIFEST_SCHEMA_VERSION,
+        RECORD_ID_METHOD,
+        canonical_json,
+        sha256_bytes,
+    )
+    from scripts.benchmarks.phase1b.factcg_next_contamination import build_index
+    from scripts.benchmarks.phase1b.factcg_next_n0 import build_n0_report
+
+    rows = [
+        {
+            "record_id": f"{cohort}-{i:04d}",
+            "doc": (
+                f"Document text for cohort {cohort} record {i} with a fixed "
+                "longer sentence used for the overlap guard"
+            ),
+            "claim": f"claim {cohort} {i}",
+            "dataset": cohort,
+        }
+        for cohort in COHORTS
+        for i in range(12)
+    ]
+    ids = [row["record_id"] for row in rows]
+    cohorts = [row["dataset"] for row in rows]
+    manifest = {
+        "schema_version": MANIFEST_SCHEMA_VERSION,
+        "split": "dev",
+        "record_id_method": RECORD_ID_METHOD,
+        "sample_count": len(rows),
+        "dataset_revision": "test-revision",
+        "code_sha": "a" * 40,
+        "shards": [{"shard_id": "dev-0000", "record_ids": ids}],
+    }
+    manifest["manifest_sha256"] = sha256_bytes(canonical_json(manifest))
+    split, _ = split_dev_a_b(ids, cohorts)
+    dev_a_doc = next(
+        row["doc"] for row in rows if split[row["record_id"]] == "DEV-A"
+    )
+    dev_b_doc = next(
+        row["doc"] for row in rows if split[row["record_id"]] == "DEV-B"
+    )
+
+    def run(training_doc):
+        return build_n0_report(
+            rows,
+            manifest,
+            build_index([training_doc]),
+            training_examples=1,
+            unique_training_premises=1,
+            training_files=[],
+            source_run_id="46191173647",
+        )
+
+    positive = run(dev_a_doc)
+    negative = run(dev_b_doc)
+    assert sum(x["flagged"] for x in positive["overlap"]["groups"].values()) == 1
+    assert sum(x["flagged"] for x in negative["overlap"]["groups"].values()) == 0
+    assert sum(x["texts"] for x in positive["overlap"]["groups"].values()) == sum(
+        part == "DEV-A" for part in split.values()
+    )
+    serialized = json.dumps(positive)
+    assert "record_id" not in serialized
+    assert dev_a_doc not in serialized
+    assert positive["partition"] == "DEV-A only"
+
+
+
 def test_holm_and_bootstrap_helpers_are_deterministic() -> None:
     result = ev.holm({"N8": 0.02, "N7": 0.01})
     assert result["N7"] == {"p": 0.01, "adjusted_p": 0.02, "rejected": True}
