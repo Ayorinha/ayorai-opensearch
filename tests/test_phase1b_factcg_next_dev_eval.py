@@ -199,7 +199,12 @@ def test_n0_uses_only_dev_a_documents_and_publishes_aggregates() -> None:
 
 
 def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() -> None:
-    from scripts.benchmarks.phase1b.common import canonical_json, sha256_bytes
+    from scripts.benchmarks.phase1b.common import (
+        MANIFEST_SCHEMA_VERSION,
+        RECORD_ID_METHOD,
+        canonical_json,
+        sha256_bytes,
+    )
     from scripts.benchmarks.phase1b.encrypt_artifact import encrypt_bytes
     from scripts.benchmarks.phase1b.factcg_next_n0 import (
         DOCNLI_REPO,
@@ -238,6 +243,8 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
 
     manifest = {
         "split": "dev",
+        "schema_version": MANIFEST_SCHEMA_VERSION,
+        "record_id_method": RECORD_ID_METHOD,
         "sample_count": len(ids),
         "dataset_revision": dataset_revision,
         "dataset_sha256": "c" * 64,
