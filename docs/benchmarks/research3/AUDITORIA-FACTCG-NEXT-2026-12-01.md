@@ -107,6 +107,12 @@ Convenção: **FATO** (verificado no código ou em execução), **INFERÊNCIA**,
 **C2. Erros silenciosos do adaptador NLI (F1, F2), corrigidos.** Ver `FACTCG-NEXT.md` §10.
 Efeito medido no piloto externo: nenhum ganho de acurácia; são correções de corretude.
 
+**C2b. F3: empacotamento não aditivo, corrigido.**
+- **FATO:** o smoke com modelos reais na CI (`factcg-next-inference-smoke`) falhou com "a multi-sentence window exceeds the budget".
+- O empacotamento somava as contagens de cada frase, mas, depois de juntas, as janelas podiam passar do orçamento.
+- **AÇÃO:** o orçamento passa a ser verificado no texto da janela montada, com testes de regressão (`test_f3_*`).
+- Isso confirma a recomendação C4: o caminho com modelos reais precisa rodar na CI.
+
 **C3. Comparação antes/depois instável (M1), corrigida.** O limiar agora fica congelado
 ou fixo.
 

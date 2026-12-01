@@ -531,3 +531,34 @@ def test_inference_smoke_workflow_contract() -> None:
     assert text.count("--require-hashes") == 2 and "pip check" in text
     assert "factcg_next_smoke.py" in text and "nltk_resources.py" in text
     assert not re.search(r"split[ =:]+test|evals/|LLM-AggreFact", text)
+
+
+def test_f3_packing_measures_the_joined_window_not_a_sum_of_sentences() -> None:
+    """F3 (found by the real-model smoke): subword counts are not additive, so a window
+    whose sentences sum to the budget can exceed it once joined."""
+
+    def joined_cost(text: str) -> int:  # each space adds one token, like a boundary piece
+        return len(text.split()) + text.count(" ")
+
+    sentences = ["a b", "c d", "e f", "g h"]
+    windows = scorers.pack_sentences(sentences, joined_cost, budget=7)
+    assert all(joined_cost(w) <= 7 for w in windows)
+    assert " ".join(windows).split() == " ".join(sentences).split()
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_f3_every_multi_sentence_window_fits_for_a_non_additive_cost(seed: int) -> None:
+    rng = random.Random(seed)
+
+    def cost(text: str) -> int:
+        return len(text.split()) + text.count(" ") // 2 + (len(text) % 3)
+
+    sentences = [
+        " ".join("w" * rng.randint(1, 4) for _ in range(rng.randint(1, 6)))
+        for _ in range(rng.randint(1, 15))
+    ]
+    budget = rng.randint(3, 25)
+    for window in scorers.pack_sentences(sentences, cost, budget):
+        if " " in window and len(window.split()) > 1 and cost(window) > budget:
+            # Only a single long sentence may exceed the budget.
+            assert window in sentences

@@ -20,7 +20,9 @@ Fixes after the first pilot run (documented in FACTCG-NEXT.md, section 10):
 F1 the tokenizer is loaded from the revision's ``tokenizer.json``
 (``run_shard.load_pinned_tokenizer``), not rebuilt from ``spm.model`` by transformers 5,
 which changed 10 of the 800 pilot texts and produced spurious [UNK] tokens; F2 the fixed
-window budget let long claims push the end of the evidence window out of the model input.
+window budget let long claims push the end of the evidence window out of the model input;
+F3 the window size was a sum of per-sentence token counts, which can understate the
+joined window (tokenization is not additive), so windows are now measured as joined.
 
 Per window the model gives P(entailment), P(neutral), P(contradiction); support is the
 maximum entailment over windows and contradiction the maximum contradiction (each is
@@ -83,25 +85,31 @@ def window_budget(
 def pack_sentences(
     sentences: Sequence[str], count_tokens: Callable[[str], int], budget: int
 ) -> list[str]:
-    """Greedy, order-preserving packing of sentences into windows of <= budget tokens."""
+    """Greedy, order-preserving packing of sentences into windows of <= budget tokens.
+
+    The budget is checked on the joined window text, not on a sum of per-sentence counts:
+    subword tokenization is not additive (F3, found by the real-model smoke test), so a
+    sum can stay under the budget while the window itself exceeds it. Only a single
+    sentence longer than the budget forms a window over the budget.
+    """
     if budget < 1:
         raise ValueError("budget must be positive")
     windows: list[str] = []
     current: list[str] = []
-    used = 0
     for sentence in sentences:
         sentence = sentence.strip()
         if not sentence:
             continue
-        size = count_tokens(sentence)
-        if current and used + size > budget:
+        if current:
+            candidate = " ".join([*current, sentence])
+            if count_tokens(candidate) <= budget:
+                current.append(sentence)
+                continue
             windows.append(" ".join(current))
-            current, used = [], 0
-        current.append(sentence)
-        used += size
-        if used >= budget:  # a long sentence alone: close it immediately
-            windows.append(" ".join(current))
-            current, used = [], 0
+        current = [sentence]
+        if count_tokens(sentence) >= budget:  # a long sentence alone: close it now
+            windows.append(sentence)
+            current = []
     if current:
         windows.append(" ".join(current))
     return windows or [""]
