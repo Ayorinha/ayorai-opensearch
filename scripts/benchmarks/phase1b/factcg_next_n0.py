@@ -14,9 +14,6 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Iterable
 
-from huggingface_hub import snapshot_download
-import pyarrow.parquet as pq
-
 from scripts.benchmarks.phase1b.calibration_v2 import split_dev_a_b
 from scripts.benchmarks.phase1b.calibration_v2.aggregate import COHORTS
 from scripts.benchmarks.phase1b.common import (
@@ -39,6 +36,8 @@ def build_docnli_training_index(
     parquet_paths: Iterable[Path],
 ) -> tuple[set[str], int, int, list[dict[str, str]]]:
     """Index unique DocNLI train premises, streaming Parquet batches."""
+    import pyarrow.parquet as pq
+
     seen: set[str] = set()
     index: set[str] = set()
     examples = 0
@@ -175,6 +174,8 @@ def main() -> None:
     parser.add_argument("--dataset-dir", type=Path)
     parser.add_argument("--source-run-id", required=True)
     args = parser.parse_args()
+
+    from huggingface_hub import snapshot_download
 
     dataset_dir = args.dataset_dir or Path(
         snapshot_download(
