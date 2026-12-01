@@ -202,6 +202,7 @@ def test_n0_uses_only_dev_a_documents_and_publishes_aggregates() -> None:
 def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() -> None:
     from scripts.benchmarks.phase1b.common import canonical_json, sha256_bytes
     from scripts.benchmarks.phase1b.encrypt_artifact import encrypt_bytes
+    from scripts.benchmarks.phase1b.factcg_next_n0 import DOCNLI_REPO, DOCNLI_REVISION
     from scripts.benchmarks.phase1b.factcg_next_scorers import NLI_MODELS
     from scripts.benchmarks.phase1b.score_cache import (
         build_gold_label_cache,
@@ -235,6 +236,7 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
         "dataset_revision": dataset_revision,
         "dataset_sha256": "c" * 64,
         "code_sha": source_code_sha,
+        "shards": [{"shard_id": "dev-0000", "record_ids": ids}],
     }
     manifest["manifest_sha256"] = sha256_bytes(canonical_json(manifest))
 
@@ -339,6 +341,11 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
         "dataset_revision": dataset_revision,
         "split_mapping_sha256": split_sha,
         "partition": "DEV-A only",
+        "training_source": {
+            "repo": DOCNLI_REPO,
+            "revision": DOCNLI_REVISION,
+            "split": "train",
+        },
         "instance_level_output_published": False,
         "overlap": {"n": 13, "min_shared": 1, "groups": {}},
     }
