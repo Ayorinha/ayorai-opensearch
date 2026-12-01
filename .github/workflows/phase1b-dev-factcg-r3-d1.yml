@@ -82,6 +82,7 @@ jobs:
           assert run["head_branch"] == "main"
           assert run["event"] == "workflow_dispatch"
           assert run["status"] == "completed"
+          assert run["head_sha"] == "ddfe6570b687b5bb74697034ee060a93d7f044a5"
           assert run["head_repository"]["full_name"] == run["repository"]["full_name"]
           plan = [job for job in jobs if job["name"] == "plan"]
           shards = [job for job in jobs if job["name"].startswith("shard")]
@@ -93,6 +94,7 @@ jobs:
           assert baseline["head_branch"] == "main"
           assert baseline["event"] == "workflow_dispatch"
           assert baseline["status"] == "completed" and baseline["conclusion"] == "success"
+          assert baseline["head_sha"] == "53fbf4ed145a3eac04806331f4c0b98ff4de754d"
           assert baseline["head_repository"]["full_name"] == baseline["repository"]["full_name"]
           print(f"V2_RUN_VERIFIED head_sha={run['head_sha']} shards={len(shards)}")
           PY
