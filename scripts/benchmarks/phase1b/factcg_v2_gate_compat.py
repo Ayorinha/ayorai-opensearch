@@ -74,11 +74,13 @@ def _is_hardened_gate(
         and "status_lines" in {item.id for item in ast.walk(approval) if isinstance(item, ast.Name)}
     )
     require_calls = _call_names(require)
-    require_strings = _string_constants(require)
+    require_names = {
+        item.id for item in ast.walk(require) if isinstance(item, ast.Name)
+    }
     return (
         gate_body
         and "preregistration_approved" in require_calls
-        and "SystemExit" in require_strings
+        and "SystemExit" in require_names
     )
 
 
