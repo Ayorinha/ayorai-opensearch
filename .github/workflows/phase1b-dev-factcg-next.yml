@@ -83,25 +83,37 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python scripts/benchmarks/phase1b/run_artifacts.py             --run-id "$SOURCE_RUN_ID"             --name phase1b-dev-full-manifest-encrypted             --expect 1 --dest /tmp/phase1b-source-manifest
+          python scripts/benchmarks/phase1b/run_artifacts.py \
+            --run-id "$SOURCE_RUN_ID" \
+            --name phase1b-dev-full-manifest-encrypted \
+            --expect 1 --dest /tmp/phase1b-source-manifest
 
       - name: Download the encrypted inference input sequentially
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python scripts/benchmarks/phase1b/run_artifacts.py             --run-id "$SOURCE_RUN_ID"             --name phase1b-dev-inference-data-encrypted             --expect 1 --dest /tmp/phase1b-source-inference
+          python scripts/benchmarks/phase1b/run_artifacts.py \
+            --run-id "$SOURCE_RUN_ID" \
+            --name phase1b-dev-inference-data-encrypted \
+            --expect 1 --dest /tmp/phase1b-source-inference
 
       - name: Download the encrypted baseline score cache sequentially
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python scripts/benchmarks/phase1b/run_artifacts.py             --run-id "$SOURCE_RUN_ID"             --name phase1b-dev-score-cache             --expect 1 --dest /tmp/phase1b-source-score-cache
+          python scripts/benchmarks/phase1b/run_artifacts.py \
+            --run-id "$SOURCE_RUN_ID" \
+            --name phase1b-dev-score-cache \
+            --expect 1 --dest /tmp/phase1b-source-score-cache
 
       - name: Download the encrypted gold-label cache sequentially (do not decrypt)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python scripts/benchmarks/phase1b/run_artifacts.py             --run-id "$SOURCE_RUN_ID"             --name phase1b-dev-gold-label-cache             --expect 1 --dest /tmp/phase1b-source-gold-labels
+          python scripts/benchmarks/phase1b/run_artifacts.py \
+            --run-id "$SOURCE_RUN_ID" \
+            --name phase1b-dev-gold-label-cache \
+            --expect 1 --dest /tmp/phase1b-source-gold-labels
 
       - name: Decrypt only the DEV manifest and inference-only inputs
         env:
@@ -109,8 +121,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/phase1b-manifest
-          python scripts/benchmarks/phase1b/manifest_artifact.py decrypt             --input /tmp/phase1b-source-manifest/phase1b-manifest.json.aesgcm             --output /tmp/phase1b-manifest/phase1b-manifest.json             --run-id "$SOURCE_RUN_ID" --code-sha "$SOURCE_CODE_SHA"
-          python scripts/benchmarks/phase1b/inference_artifact.py decrypt             --input /tmp/phase1b-source-inference/phase1b-dev-inference.jsonl.aesgcm             --output "$INFERENCE_DATA"             --manifest /tmp/phase1b-manifest/phase1b-manifest.json             --run-id "$SOURCE_RUN_ID" --code-sha "$SOURCE_CODE_SHA"
+          python scripts/benchmarks/phase1b/manifest_artifact.py decrypt \
+            --input /tmp/phase1b-source-manifest/phase1b-manifest.json.aesgcm \
+            --output /tmp/phase1b-manifest/phase1b-manifest.json \
+            --run-id "$SOURCE_RUN_ID" --code-sha "$SOURCE_CODE_SHA"
+          python scripts/benchmarks/phase1b/inference_artifact.py decrypt \
+            --input /tmp/phase1b-source-inference/phase1b-dev-inference.jsonl.aesgcm \
+            --output "$INFERENCE_DATA" \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --run-id "$SOURCE_RUN_ID" --code-sha "$SOURCE_CODE_SHA"
 
       - name: Require approved N7/N8 preregistration before N0 or inference
         run: |
@@ -127,7 +146,11 @@ jobs:
       - name: N0 — compare DEV-A documents with pinned DocNLI train premises
         run: |
           set -euo pipefail
-          python scripts/benchmarks/phase1b/factcg_next_n0.py             --dataset-path "$INFERENCE_DATA"             --manifest /tmp/phase1b-manifest/phase1b-manifest.json             --source-run-id "$SOURCE_RUN_ID"             --output /tmp/phase1b-n0-report.json
+          python scripts/benchmarks/phase1b/factcg_next_n0.py \
+            --dataset-path "$INFERENCE_DATA" \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --output /tmp/phase1b-n0-report.json
 
       - name: Infer DeBERTa-NLI on DEV-A only; encrypt before artifact handling
         env:
@@ -192,7 +215,16 @@ jobs:
           PHASE1B_GOLD_LABEL_ENCRYPTION_KEY: ${{ secrets.PHASE1B_GOLD_LABEL_ENCRYPTION_KEY }}
         run: |
           set -euo pipefail
-          python scripts/benchmarks/phase1b/factcg_next_dev_eval.py             --manifest /tmp/phase1b-manifest/phase1b-manifest.json             --score-cache /tmp/phase1b-source-score-cache/phase1b-dev-score-cache.json             --gold-label-cache /tmp/phase1b-source-gold-labels/phase1b-dev-gold-label-cache.json             --nli-dir /tmp/phase1b-nli-encrypted             --n0-report /tmp/phase1b-n0-report.json             --source-run-id "$SOURCE_RUN_ID"             --workflow-run-id "$GITHUB_RUN_ID"             --workflow-code-sha "$GITHUB_SHA"             --output /tmp/phase1b-factcg-next-report.json
+          python scripts/benchmarks/phase1b/factcg_next_dev_eval.py \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --score-cache /tmp/phase1b-source-score-cache/phase1b-dev-score-cache.json \
+            --gold-label-cache /tmp/phase1b-source-gold-labels/phase1b-dev-gold-label-cache.json \
+            --nli-dir /tmp/phase1b-nli-encrypted \
+            --n0-report /tmp/phase1b-n0-report.json \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --workflow-run-id "$GITHUB_RUN_ID" \
+            --workflow-code-sha "$GITHUB_SHA" \
+            --output /tmp/phase1b-factcg-next-report.json
 
       - name: Upload aggregate-only N0 and N7/N8 report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -205,6 +237,19 @@ jobs:
       - name: Remove private DEV inputs, caches and intermediate files
         if: ${{ always() }}
         run: |
-          rm -rf             "$INFERENCE_DATA"             "$NLTK_DATA_DIR"             "$HF_HOME"             /tmp/phase1b-source-run.json             /tmp/phase1b-source-manifest             /tmp/phase1b-source-inference             /tmp/phase1b-source-score-cache             /tmp/phase1b-source-gold-labels             /tmp/phase1b-manifest             /tmp/phase1b-nli-encrypted             /tmp/phase1b-n0-report.json             /tmp/phase1b-factcg-next-report.json             /tmp/phase1b-private-*.json
+          rm -rf \
+            "$INFERENCE_DATA" \
+            "$NLTK_DATA_DIR" \
+            "$HF_HOME" \
+            /tmp/phase1b-source-run.json \
+            /tmp/phase1b-source-manifest \
+            /tmp/phase1b-source-inference \
+            /tmp/phase1b-source-score-cache \
+            /tmp/phase1b-source-gold-labels \
+            /tmp/phase1b-manifest \
+            /tmp/phase1b-nli-encrypted \
+            /tmp/phase1b-n0-report.json \
+            /tmp/phase1b-factcg-next-report.json \
+            /tmp/phase1b-private-*.json
 
 # Manual dispatch only. N0 is aggregate-only; DEV-B and TEST are never model-scored.
