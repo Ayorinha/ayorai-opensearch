@@ -102,7 +102,6 @@ def score_dev_a(
     for record_id in selected_ids:
         row = indexed[record_id]
         verdict = verifier.score(str(row["doc"]), str(row["claim"]), sent_tokenize)
-        values = (verdict.support, verdict.contradiction)
         if (
             not math.isfinite(float(verdict.support))
             or not 0.0 <= float(verdict.support) <= 1.0
