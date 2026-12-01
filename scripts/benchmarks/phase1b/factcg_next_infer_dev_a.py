@@ -171,6 +171,10 @@ def main() -> None:
     parser.add_argument("--nltk-data-dir", required=True, type=Path)
     args = parser.parse_args()
 
+    from scripts.benchmarks.phase1b.factcg_next_dev_eval import require_approved_preregistration
+
+    require_approved_preregistration()
+
     from scripts.benchmarks.phase1b.common import load_records
     from scripts.benchmarks.phase1b.run_shard import load_nltk_pin, prepare_nltk_runtime
     from scripts.benchmarks.phase1b.vendor_nltk import sent_tokenize
