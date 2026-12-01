@@ -137,15 +137,18 @@ def test_dev_b_labels_cannot_influence_the_report() -> None:
     assert a["report_sha256"] == b["report_sha256"]
 
 
-def test_refuses_without_maintainer_approval(tmp_path) -> None:
+def test_gate_follows_the_status_line(tmp_path) -> None:
     text = (ev.ROOT / ev.PREREGISTRATION).read_text(encoding="utf-8")
-    assert "**Estado:** PROPOSTA" in text
+    assert text.splitlines()[2].startswith("**Estado:** APROVADO pelo mantenedor em 2026-12-01")
+    ev.require_approved_preregistration()  # the maintainer approved it on 2026-12-01
+    proposed = tmp_path / ev.PREREGISTRATION
+    proposed.parent.mkdir(parents=True)
+    proposed.write_text(
+        "**Estado:** PROPOSTA\n\nTroque por `**Estado:** APROVADO pelo mantenedor em X`.\n",
+        encoding="utf-8",
+    )
     with pytest.raises(SystemExit, match="not approved"):
-        ev.require_approved_preregistration()
-    approved = tmp_path / ev.PREREGISTRATION
-    approved.parent.mkdir(parents=True)
-    approved.write_text("**Estado:** APROVADO pelo mantenedor em 2026-12-02.\n", encoding="utf-8")
-    ev.require_approved_preregistration(tmp_path)
+        ev.require_approved_preregistration(tmp_path)
 
 
 # --- shard selection, assembly, N0 and workflow ----------------------------------------------

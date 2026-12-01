@@ -347,8 +347,6 @@ def test_preregistration_gate_reads_the_status_line_only() -> None:
     assert preregistration_approved(approved) is True
     assert preregistration_approved(quoted_first) is False  # only a line that starts with it counts
     assert preregistration_approved("no status line") is False
-    for doc in (
-        "docs/benchmarks/PREREG-FACTCG-R3-H1-DEVB.md",
-        "docs/benchmarks/PREREG-FACTCG-NEXT-N7-N8-DEVA.md",
-    ):
-        assert preregistration_approved((ROOT / doc).read_text(encoding="utf-8")) is False
+    # H1 is still a proposal; N7/N8 was approved by the maintainer on 2026-12-01.
+    h1 = (ROOT / "docs/benchmarks/PREREG-FACTCG-R3-H1-DEVB.md").read_text(encoding="utf-8")
+    assert preregistration_approved(h1) is False

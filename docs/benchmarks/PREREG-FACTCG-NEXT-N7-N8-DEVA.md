@@ -1,7 +1,6 @@
 # Pré-registro — FactCG Next, estudos N7 e N8 no DEV-A
 
-**Estado:** PROPOSTA — aguarda decisão do mantenedor. Nada deste estudo foi executado
-sobre dados do LLM-AggreFact.
+**Estado:** APROVADO pelo mantenedor em 2026-12-01.
 
 Linha experimental FactCG Next (`docs/benchmarks/research3/FACTCG-NEXT.md`). Não altera
 o FactCG oficial, seus limiares, os pré-registros do FactCG v2 e do H1, Judge, Golden,
