@@ -305,6 +305,8 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
             "schema_version": "phase1b-factcg-next-nli-dev-a-v1",
             "split": "dev",
             "partition": "DEV-A only",
+            "model": model,
+            "model_repo": NLI_MODELS[model]["repo"],
             "model_id": model,
             "shard_id": model,
             "model_revision": NLI_MODELS[model]["revision"],
@@ -354,6 +356,10 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
         "training_source": {
             "repo": DOCNLI_REPO,
             "revision": DOCNLI_REVISION,
+            "snapshot_status": (
+                "reproducible public snapshot; the model card does not disclose the exact "
+                "training commit"
+            ),
             "split": "train",
             "examples": DOCNLI_TRAIN_EXAMPLES,
             "unique_premises": 1,
