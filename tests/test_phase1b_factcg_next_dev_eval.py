@@ -1,0 +1,159 @@
+"""FactCG Next N7/N8 DEV-A evaluator: candidates, leakage guard and decision rule."""
+
+from __future__ import annotations
+
+import json
+import math
+import random
+
+import pytest
+
+from scripts.benchmarks.phase1b import factcg_next_dev_eval as ev
+from scripts.benchmarks.phase1b.calibration_v2 import split_dev_a_b
+from scripts.benchmarks.phase1b.calibration_v2.aggregate import COHORTS
+
+
+def _dev(per_cohort=60, seed=3, n7_signal=0.45, n8_signal=0.25):
+    rng = random.Random(seed)
+    ids, cohorts, gold, scores = [], [], {}, {}
+    for cohort in COHORTS:
+        for k in range(per_cohort):
+            rid = f"{cohort}-{k:04d}"
+            label = int(k % 3 != 0)
+            ids.append(rid)
+            cohorts.append(cohort)
+            gold[rid] = label
+
+            def noisy(signal, label=label):
+                return min(max(signal * label + (1 - signal) * rng.random(), 0.0), 1.0)
+
+            scores[rid] = {
+                "factcg": noisy(0.25),
+                "minicheck": noisy(n7_signal),
+                "deberta_nli": noisy(n7_signal),
+                "modernbert_nli": noisy(n8_signal),
+            }
+    split, _ = split_dev_a_b(ids, cohorts)
+    records = {
+        i: {"cohort": c, "scores": scores[i]}
+        for i, c in zip(ids, cohorts, strict=True)
+        if split[i] == "DEV-A"
+    }
+    return records, gold, ids, cohorts, split
+
+
+def test_candidates_are_the_preregistered_fixed_functions() -> None:
+    out = ev.candidate_scores(
+        {"factcg": 0.8, "minicheck": 0.6, "deberta_nli": 0.3, "modernbert_nli": 0.7}
+    )
+    logit = lambda p: math.log(p / (1 - p))  # noqa: E731
+    expected = 1 / (1 + math.exp(-(logit(0.8) + logit(0.6) + logit(0.3)) / 3))
+    assert out == {"C0": 0.8, "N7": pytest.approx(expected), "N8": 0.7}
+    for bad in (float("nan"), 1.2, -0.1):
+        with pytest.raises(ValueError):
+            ev.candidate_scores(
+                {"factcg": bad, "minicheck": 0.5, "deberta_nli": 0.5, "modernbert_nli": 0.5}
+            )
+
+
+def test_extreme_scores_stay_finite() -> None:
+    out = ev.candidate_scores(
+        {"factcg": 0.0, "minicheck": 1.0, "deberta_nli": 1.0, "modernbert_nli": 0.0}
+    )
+    assert all(0 <= v <= 1 and math.isfinite(v) for v in out.values())
+
+
+def test_leakage_guard_refuses_any_dev_b_record() -> None:
+    records, gold, ids, cohorts, split = _dev()
+    dev_b = next(i for i in ids if split[i] == "DEV-B")
+    leaked = dict(records)
+    leaked[dev_b] = {
+        "cohort": dev_b.rsplit("-", 1)[0],
+        "scores": records[next(iter(records))]["scores"],
+    }
+    with pytest.raises(SystemExit, match="leakage guard"):
+        ev.evaluate(leaked, gold, ids, cohorts, replicates=50)
+
+
+def test_input_must_cover_dev_a_exactly() -> None:
+    records, gold, ids, cohorts, _ = _dev()
+    missing = dict(records)
+    missing.pop(next(iter(missing)))
+    with pytest.raises(ValueError, match="every DEV-A record"):
+        ev.evaluate(missing, gold, ids, cohorts, replicates=50)
+    foreign = dict(records)
+    foreign["not-a-dev-id"] = next(iter(records.values()))
+    with pytest.raises(ValueError, match="not DEV records"):
+        ev.evaluate(foreign, gold, ids, cohorts, replicates=50)
+
+
+@pytest.fixture(scope="module")
+def report():
+    records, gold, ids, cohorts, _ = _dev()
+    return ev.evaluate(records, gold, ids, cohorts, replicates=400)
+
+
+def test_report_applies_holm_and_the_three_conditions(report) -> None:
+    rows = report["comparisons_vs_control"]
+    assert set(rows) == {"N7", "N8"}
+    for row in rows.values():
+        assert row["bootstrap_p_one_sided"] <= row["holm_adjusted_p"] <= 1
+        expected = (
+            row["delta_macro_ba"] >= 0.005
+            and row["holm_adjusted_p"] <= 0.05
+            and row["worst_cohort_change"] >= -0.03
+        )
+        assert row["qualifies"] == expected
+    assert report["qualifying"] == sorted(n for n, r in rows.items() if r["qualifies"])
+    assert "N7" in report["qualifying"]  # the synthetic N7 is genuinely better
+
+
+def test_report_has_threshold_free_and_pooled_results_and_no_instances(report) -> None:
+    for name in ("C0", "N7", "N8"):
+        row = report["results"][name]
+        assert 0.5 <= row["auroc_macro"] <= 1
+        assert 0 <= row["pooled_threshold_macro_ba"] <= 1
+        lo, hi = row["macro_ba_ci95"]
+        assert lo <= hi
+    serialized = json.dumps(report)
+    assert "-0001" not in serialized and "record_id" not in serialized
+    assert report["partition"] == "DEV-A cross-fitted"
+
+
+def test_evaluation_is_deterministic() -> None:
+    records, gold, ids, cohorts, _ = _dev(per_cohort=45, seed=8)
+    first = ev.evaluate(records, gold, ids, cohorts, replicates=100)
+    assert (
+        ev.evaluate(records, gold, ids, cohorts, replicates=100)["report_sha256"]
+        == first["report_sha256"]
+    )
+
+
+def test_dev_b_labels_cannot_influence_the_report() -> None:
+    records, gold, ids, cohorts, split = _dev(per_cohort=45, seed=8)
+    flipped = {i: (1 - y if split[i] == "DEV-B" else y) for i, y in gold.items()}
+    a = ev.evaluate(records, gold, ids, cohorts, replicates=100)
+    b = ev.evaluate(records, flipped, ids, cohorts, replicates=100)
+    assert a["report_sha256"] == b["report_sha256"]
+
+
+def test_refuses_without_maintainer_approval(tmp_path) -> None:
+    proposal = tmp_path / ev.PREREGISTRATION
+    proposal.parent.mkdir(parents=True)
+    proposal.write_text(
+        "**Estado:** PROPOSTA.\\nTroque por `**Estado:** APROVADO pelo mantenedor em AAAA-MM-DD.`.\\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit, match="not approved"):
+        ev.require_approved_preregistration(tmp_path)
+
+    approved = "**Estado:** APROVADO pelo mantenedor em 2026-12-01.\\n"
+    assert ev.preregistration_approved(approved) is True
+    quoted = "> **Estado:** APROVADO pelo mantenedor em 2026-12-01.\\n"
+    assert ev.preregistration_approved(quoted) is False
+    fenced = "```markdown\\n**Estado:** APROVADO pelo mantenedor em 2026-12-01.\\n```\\n"
+    assert ev.preregistration_approved(fenced) is False
+    duplicate = approved + "**Estado:** PROPOSTA.\\n"
+    assert ev.preregistration_approved(duplicate) is False
+    proposal.write_text(approved, encoding="utf-8")
+    ev.require_approved_preregistration(tmp_path)
