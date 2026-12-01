@@ -16,7 +16,7 @@ def _require_approved_preregistration() -> None:
             "preregistration is not approved by the maintainer; "
             "refusing to run"
         )
-'''
+"""
 HARDENED_REQUIRE = '''\
 def _require_approved_preregistration() -> None:
     text = (ROOT / PREREGISTRATION).read_text(encoding="utf-8")
@@ -25,14 +25,13 @@ def _require_approved_preregistration() -> None:
             "preregistration is not approved by the maintainer; "
             "refusing to run"
         )
-'''
+"""
 
 
 def _function_dump(source: str) -> str:
     tree = ast.parse(source)
     function = next(
-        node for node in tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     )
     return ast.dump(function, include_attributes=False)
 
@@ -72,8 +71,7 @@ def _call_names(node: ast.AST) -> set[str]:
     return {
         item.func.attr if isinstance(item.func, ast.Attribute) else item.func.id
         for item in ast.walk(node)
-        if isinstance(item, ast.Call)
-        and isinstance(item.func, (ast.Attribute, ast.Name))
+        if isinstance(item, ast.Call) and isinstance(item.func, (ast.Attribute, ast.Name))
     }
 
 
@@ -99,20 +97,14 @@ def _is_hardened_gate(
     )
     gate_body = (
         imports_date
-        and {"splitlines", "strip", "startswith", "endswith", "fromisoformat", "len"}
-        <= calls
+        and {"splitlines", "strip", "startswith", "endswith", "fromisoformat", "len"} <= calls
         and {"**Estado:**", " em ", ".", ">", "```", "~~~"} <= strings
-        and "status_lines"
-        in {item.id for item in ast.walk(approval) if isinstance(item, ast.Name)}
+        and "status_lines" in {item.id for item in ast.walk(approval) if isinstance(item, ast.Name)}
     )
     require_calls = _call_names(require)
-    require_names = {
-        item.id for item in ast.walk(require) if isinstance(item, ast.Name)
-    }
+    require_names = {item.id for item in ast.walk(require) if isinstance(item, ast.Name)}
     return (
-        gate_body
-        and "preregistration_approved" in require_calls
-        and "SystemExit" in require_names
+        gate_body and "preregistration_approved" in require_calls and "SystemExit" in require_names
     )
 
 
@@ -138,24 +130,17 @@ def verify_gate_only_change(source: str, current: str) -> None:
         if not current_has_hardened_gate or source_require != current_require:
             raise ValueError("current v2 evaluator changed the frozen approval gate")
     elif current_has_hardened_gate:
-        if (
-            source_require != _function_dump(LEGACY_REQUIRE)
-            or current_require != _function_dump(HARDENED_REQUIRE)
+        if source_require != _function_dump(LEGACY_REQUIRE) or current_require != _function_dump(
+            HARDENED_REQUIRE
         ):
-            raise ValueError(
-                "current v2 require gate is not the exact hardened implementation"
-            )
+            raise ValueError("current v2 require gate is not the exact hardened implementation")
         if not _is_hardened_gate(
             current_functions["preregistration_approved"],
             current_functions["_require_approved_preregistration"],
         ):
-            raise ValueError(
-                "current v2 approval gate is not the tested explicit-status gate"
-            )
+            raise ValueError("current v2 approval gate is not the tested explicit-status gate")
     elif source_require != current_require:
-        raise ValueError(
-            "legacy approval gate changed without the hardened replacement"
-        )
+        raise ValueError("legacy approval gate changed without the hardened replacement")
 
 
 def main() -> None:
