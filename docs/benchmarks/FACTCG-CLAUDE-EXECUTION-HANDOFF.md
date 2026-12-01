@@ -5,7 +5,7 @@
 ## Estado de preparação
 
 - PR #667: correção do gate de aprovação explícita do pré-registro FactCG v2.
-- PR #665: workflow Research 3.0 / D1, exclusivamente DEV-A, sem inferência ou treino.
+- PR #665: workflow Research 3.0 / D1, exclusivamente DEV-A, sem inferência ou treino. O workflow H1 foi removido desta preparação; H1 continua adiado e DEV-B preservado.
 - PR #666: workflow FactCG Next N7/N8, DEV-A apenas, com N0 obrigatório antes de disponibilizar a chave de rótulos.
 - As três PRs precisam estar revisadas, com CI integral verde e mescladas em `main` antes de qualquer dispatch. Nenhuma PR deve ser mesclada por Claude.
 - Ordem operacional: #667 antes de #665; #666 pode ser integrada separadamente, mas só executar N7/N8 depois de seus próprios gates.
@@ -14,7 +14,7 @@
 ## Regras invioláveis
 
 1. Executar somente D1 no DEV-A e, em etapa separada, N7/N8 no DEV-A.
-2. H1 está adiado. Não acessar, pontuar, descriptografar ou usar DEV-B para seleção.
+2. H1 está adiado. O workflow H1 não faz parte desta entrega. Não acessar, pontuar, descriptografar ou usar DEV-B para seleção.
 3. Não acessar TEST sob nenhuma circunstância.
 4. Não ajustar pesos, limiares, janelas, modelos, candidatos, sementes, réplicas ou regras após observar resultados.
 5. Não alterar Judge, Golden, FactCG oficial, pré-registros congelados, manifestos, artefatos ou thresholds protegidos.
