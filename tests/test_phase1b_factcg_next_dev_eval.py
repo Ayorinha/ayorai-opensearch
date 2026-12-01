@@ -42,6 +42,77 @@ def _dev(per_cohort=60, seed=3, n7_signal=0.45, n8_signal=0.25):
     return records, gold, ids, cohorts, split
 
 
+def test_dev_a_inference_scores_only_the_frozen_partition() -> None:
+    from scripts.benchmarks.phase1b.common import (
+        MANIFEST_SCHEMA_VERSION,
+        RECORD_ID_METHOD,
+        canonical_json,
+        sha256_bytes,
+    )
+    from scripts.benchmarks.phase1b.factcg_next_infer_dev_a import score_dev_a
+
+    rows = [
+        {
+            "record_id": f"{cohort}-{i:04d}",
+            "doc": f"document {cohort} {i}",
+            "claim": f"claim {cohort} {i}",
+            "dataset": cohort,
+        }
+        for cohort in COHORTS
+        for i in range(12)
+    ]
+    ids = [row["record_id"] for row in rows]
+    cohorts = [row["dataset"] for row in rows]
+    manifest = {
+        "schema_version": MANIFEST_SCHEMA_VERSION,
+        "split": "dev",
+        "record_id_method": RECORD_ID_METHOD,
+        "sample_count": len(rows),
+        "dataset_revision": "test-revision",
+        "code_sha": "a" * 40,
+        "shards": [{"shard_id": "dev-0000", "record_ids": ids}],
+    }
+    manifest["manifest_sha256"] = sha256_bytes(canonical_json(manifest))
+
+    class FakeVerifier:
+        seen: list[str] = []
+
+        def score(self, doc, claim, sent_tokenize):
+            self.seen.append(doc)
+            return type(
+                "FakeVerdict",
+                (),
+                {
+                    "support": 0.7,
+                    "contradiction": 0.1,
+                    "windows": 1,
+                    "truncated_windows": 0,
+                    "claim_truncated": False,
+                },
+            )()
+
+    verifier = FakeVerifier()
+    package = score_dev_a(
+        rows,
+        manifest,
+        model="deberta-nli",
+        verifier=verifier,
+        sent_tokenize=lambda value: [value],
+    )
+    split, split_sha = split_dev_a_b(ids, cohorts)
+    expected = {record_id for record_id, part in split.items() if part == "DEV-A"}
+    assert {row["record_id"] for row in package["records"]} == expected
+    assert package["record_count"] == len(expected)
+    assert package["split_mapping_sha256"] == split_sha
+    assert len(verifier.seen) == len(expected)
+    assert all("DEV-B" not in value for value in verifier.seen)
+    assert all(set(row) == {
+        "record_id", "cohort", "support", "contradiction",
+        "windows", "truncated_windows", "claim_truncated",
+    } for row in package["records"])
+    assert package["instance_level_output_published"] is False
+
+
 def test_holm_and_bootstrap_helpers_are_deterministic() -> None:
     result = ev.holm({"N8": 0.02, "N7": 0.01})
     assert result["N7"] == {"p": 0.01, "adjusted_p": 0.02, "rejected": True}
