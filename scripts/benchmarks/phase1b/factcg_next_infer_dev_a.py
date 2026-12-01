@@ -40,6 +40,7 @@ def score_dev_a(
     *,
     model: str,
     source_run_id: str,
+    code_sha: str,
     verifier: Any,
     sent_tokenize: Callable[[str], list[str]],
 ) -> dict[str, Any]:
@@ -138,6 +139,11 @@ def score_dev_a(
         "dataset_revision": manifest["dataset_revision"],
         "source_run_id": source_run_id,
         "source_code_sha": str(manifest["code_sha"]),
+        "code_sha": code_sha,
+        "dataset_sha256": str(manifest["dataset_sha256"]),
+        "model_id": model,
+        "shard_id": model,
+        "document_count": len(output_records),
         "split_mapping_sha256": split_sha256,
         "all_dev_ids": ids,
         "all_dev_cohorts": cohorts,
@@ -160,6 +166,7 @@ def main() -> None:
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--model", required=True, choices=tuple(NLI_MODELS))
     parser.add_argument("--source-run-id", required=True)
+    parser.add_argument("--code-sha", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--nltk-data-dir", required=True, type=Path)
     args = parser.parse_args()
@@ -177,6 +184,7 @@ def main() -> None:
         manifest,
         model=args.model,
         source_run_id=args.source_run_id,
+        code_sha=args.code_sha,
         verifier=verifier,
         sent_tokenize=sent_tokenize,
     )
