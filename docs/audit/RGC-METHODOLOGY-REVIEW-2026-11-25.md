@@ -183,3 +183,54 @@ Esta seção atualiza o retrato de engenharia e a revisão estática após os me
 - Checks verdes representam evidência de engenharia, não validade de rótulos, independência de anotadores, representatividade, desempenho RGC ou validação externa.
 
 **Estado em 2026-11-28:** revisão documental atualizada na branch da #643; RGC permanece **[PROPOSTO]**, sem congelamento e sem autorização de execução confirmatória.
+
+## 9. Revalidação operacional e metodológica — 2026-11-30
+
+Esta atualização é uma revisão documental/estática. Não é revisão humana independente, validação científica, parecer jurídico nem autorização de execução.
+
+### 9.1 Estado GitHub confirmado
+
+- **main:** `194e1ef26a5d800949d527a18edb1b454b675bba` (merge da PR #663). Os 17 check-runs desse SHA terminaram em `success`; nenhum `skipped` ou `failure`. O ruleset `Protecao-main-ATTRACTOR` está ativo, sem bypass, e exige Python 3.11/3.12/3.13, Golden regression, Judge regression e Security.
+- **PR #269:** fechada em 2026-10-19, sem merge; head `f161c14b1bf196dd111e176ac04907d6eaa7f1f3`; 5 commits, 2 arquivos; 20 check-runs (19 success, 1 skipped em `rgc-design-simulation`), 3 comentários, 0 reviews e 0 threads inline. A linhagem #272 → #273 está concluída; a revisão de outubro não foi reiniciada.
+- **PR #643 antes desta atualização:** Draft, head `638ed754ef88ee795d04df36d4d71bd1cd75cc47`; 21/21 checks success nesse SHA; 5 comentários, 0 reviews e 0 threads inline. A comparação com a main atual indicava 9 commits à frente e 17 atrás. Esses checks não se transferem ao novo head.
+- **PR #656:** Draft, head `3e3691b1448cfa4837fe390b9c6c893d73617a5f`; 21/21 checks success nesse SHA; 1 comentário, 0 reviews e 0 threads inline; 1 commit à frente e 6 atrás da main. A atualização de STATUS nesta PR #643 passa a cobrir o retrato atual; #656 permanece aberta e não foi alterada ou fechada.
+- **Outras PRs abertas:** #664 (FactCG v2 Research 3.0 D1; 11 commits, 24 arquivos, 21/21 checks success), #662 (escrita atômica de artefatos cifrados; 4 commits, 2 arquivos, 21/21 success) e #646 (cobertura dos CLIs Phase 1b; 14 commits, 2 arquivos, 21/21 success). Não foram modificadas.
+- **PR #663 / recuperação FactCG v2:** run `46274781419` terminou failure; o commit #663 registra que o job de avaliação falhou duas vezes antes de calcular métricas porque o download paralelo das 248 partes cifradas recebeu secondary rate limit do GitHub. O workflow de avaliação isolada `46453469680` terminou success. Nenhum artefato ou resultado numérico foi examinado; isso não é resultado RGC.
+
+### 9.2 Rechecagem estática do método RGC PT-BR
+
+- **Baseline/partição:** DEC-014 mantém Baseline B como comparação primária, derivada da partição pública de desenvolvimento; Baseline A é descritiva. DEC-018 mantém H1 exclusivamente na partição oculta.
+- **H1:** `rgc_eval.py` usa sign-flip bilateral por componente como teste primário; enumera para K ≤ 20 e usa 10.000 sorteios RGC-PRNG-1 para K > 20. McNemar e Obuchowski permanecem sensibilidades. O código calcula K′ como componentes com d_k ≠ 0, informa `minimum_attainable_p = 2/2^K′` (limitado a 1) e impede suporte a H1 quando p < 0,05 é impossível (K′ < 6).
+- **D7:** `rgc_gate.py` calcula componentes do inventário completo antes dos vereditos, lendo somente `case_id` e `cited_article_ids`, e exige K ≥ 6. Valida o arquivo recebido, mas não prova a completude do universo; isso exige atestação humana.
+- **Kappa/RULE_GAP:** `bootstrap_cohen_kappa_by_component` exclui o par quando qualquer anotador usa RULE_GAP, forma grupos somente com casos elegíveis e não reamostra componentes sem pares elegíveis. O teste real é `tests/test_rgc_components.py::test_component_kappa_bootstrap_excludes_rule_gap_and_is_reproducible` (linha 367 no SHA consultado): o caso excluído é o único membro de `component:c`, e `component_count == 2` confirma que o componente não entra na reamostragem. O bootstrap de 10.000 réplicas usa RGC-PRNG-1 e quantil tipo 7; réplicas indefinidas são contadas e fração acima de 5% marca o intervalo como instável. O gate continua sendo κ ≥ 0,6; bootstrap por caso é sensibilidade.
+- **Componentes:** DEC-023/DEC-027 mantêm conexão transitiva por artigos citados e IDs canônicos D1. A leitura estática não encontrou divergência nova na construção.
+- **Acurácia balanceada:** cada réplica usa as classes presentes nela. A composição pode variar; recomenda-se reportar suporte por classe na amostra completa e, se possível sem alterar o estimador, frequência de ausência por classe. É diagnóstico, não novo gate.
+- **Permutabilidade:** `STATISTICS.md` explicita que o sign-flip pressupõe permutabilidade sistema/Baseline B dentro de cada componente sob H0. Conexão por artigo não prova independência entre componentes.
+- **Identidade dos anotadores:** o formato usa apenas `case_id` e `label`; hashes vinculam bytes, mas não provam que A e B são pessoas distintas. Isso requer atestação humana privada.
+
+### 9.3 Clarificações documentais e normativas
+
+- **Notação K:** os documentos usam K em estágios distintos: K_D7 (componentes do inventário completo pré-anotação), K_H1 (componentes dos casos elegíveis avaliados no sign-flip), K_kappa (componentes com ao menos um par após excluir RULE_GAP) e K′_H1 (componentes H1 com diferença não nula). Recomenda-se explicitar esses subíndices em material explicativo futuro. É sugestão editorial não normativa; não altera DEC-021/022/023/027, fórmulas ou limiares.
+- **Pré-registro:** permanece [PROPOSTO], contém Emenda 11 e não contém Emenda 12.
+- **Protocolo:** termina na Emenda 10 e informa “em revisão pós-piloto; ainda não congelado”. A expressão pode ser lida como se o Piloto 02 tivesse ocorrido, mas o corpo do plano mantém o Piloto 02 como gate humano pendente. A redação é ambígua e não foi alterada.
+- **Proposta:** contém a Emenda 12 para o pré-registro e as Emendas 11/12 para o protocolo. A clarificação de K após RULE_GAP é texto novo, não transcrição literal da DEC-022 aprovada; depende de confirmação explícita do mantenedor.
+- **Decisões:** DEC-021, DEC-022, DEC-023 e DEC-027 constam como aprovadas. Isso não equivale à inserção das emendas nos documentos protegidos nem ao congelamento.
+- **Freeze:** `docs/eval/PROTOCOL-FREEZE.json` não existe na main consultada; o executor continua documentado como fail-closed sem os documentos/manifestos e evidências humanas exigidos.
+
+### 9.4 Gates humanos ainda pendentes
+
+- Piloto 02 humano, privado e sem IA; nenhuma execução do sistema sobre esses casos.
+- Segunda anotação independente; revisão das divergências e adjudicação humanas.
+- Revisão independente F-01.
+- Proveniência, vigência e retificações das fontes.
+- Atestação humana de completude D7 e evidência de isolamento da partição oculta.
+- Decisão do mantenedor sobre a clarificação de K da Emenda 12 e autorização específica para inserir as emendas nos documentos protegidos.
+- Decisão separada sobre eventual congelamento e, depois, autorização de execução única.
+
+### 9.5 Limites e ações desta atualização
+
+- Revisão estática: nenhum teste local, workflow RGC, executor, Judge ou ATTRACTOR foi executado.
+- Nenhum arquivo de caso, rótulo, anotação humana, partição DEV/oculta ou artefato privado do piloto foi aberto, criado, completado ou alterado.
+- Nenhum Judge, Golden, manifest, hash, corpus capturado, pré-registro ou protocolo foi alterado.
+- A atualização limita-se a este relatório, ao retrato de STATUS e à correção de um nome de teste na proposta não normativa. Nenhuma decisão científica foi criada ou aprovada.
+- A CI do novo head da PR #643 deve ser consultada no SHA final; os 21/21 anteriores não são evidência para esse novo head.

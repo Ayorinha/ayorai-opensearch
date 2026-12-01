@@ -1,0 +1,231 @@
+name: Phase 1b DEV — FactCG v2 single confirmation (DEV-B)
+
+# Single, preregistered confirmation (docs/benchmarks/PREREG-FACTCG-V2-INFERENCE.md,
+# section 6) of the one candidate the DEV-A evaluation nominated. No new inference: it
+# reuses the encrypted v2 scores of that DEV-A run (7-day artifact retention), its gold
+# labels and its DEV-A report, whose frozen thresholds and coefficients are applied to
+# DEV-B unchanged. Nothing is fitted or selected on DEV-B. The DEV-A report comes from
+# the v2 run itself or, when that run's evaluate job produced none, from the single
+# phase1b-dev-factcg-v2-evaluate.yml run of it (eval_run_id). It refuses to run if the
+# evaluation code changed since those runs, or if a confirmation already succeeded.
+# Artifacts are downloaded one at a time (run_artifacts.py) to stay under GitHub's
+# secondary rate limit. Aggregate-only output. No TEST split, no automatic trigger.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Confirm the single FactCG v2 DEV-B confirmation
+        required: true
+        type: choice
+        options:
+          - factcg-v2-dev-b
+        default: factcg-v2-dev-b
+      v2_run_id:
+        description: Run ID of the FactCG v2 DEV-A evaluation (phase1b-dev-factcg-v2.yml)
+        required: true
+        type: string
+      baseline_run_id:
+        description: Run ID of the full DEV run whose official FactCG scores the control must reproduce
+        required: true
+        type: string
+      eval_run_id:
+        description: Run ID of the phase1b-dev-factcg-v2-evaluate.yml run of v2_run_id (empty when the v2 run evaluated itself)
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: phase1b-factcg-v2-confirm-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  confirm:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirmation == 'factcg-v2-dev-b' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: international-benchmark-maintainer-approval
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install pinned dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install "pip==25.2"
+          python -m pip install --require-hashes --only-binary :all: --index-url https://pypi.org/simple -r requirements-phase1b-protected.txt
+      - name: Refuse a second confirmation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          count=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/phase1b-dev-factcg-v2-confirm.yml/runs?status=success&per_page=1" --jq .total_count)
+          [[ "$count" == "0" ]] || { echo "a DEV-B confirmation already succeeded; it runs once"; exit 1; }
+      - name: Verify the DEV-A, evaluation and baseline runs and that the code is unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V2_RUN_ID: ${{ inputs.v2_run_id }}
+          EVAL_RUN_ID: ${{ inputs.eval_run_id }}
+          BASELINE_RUN_ID: ${{ inputs.baseline_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$V2_RUN_ID" =~ ^[0-9]+$ ]] || { echo "v2_run_id must be numeric"; exit 1; }
+          [[ "$BASELINE_RUN_ID" =~ ^[0-9]+$ ]] || { echo "baseline_run_id must be numeric"; exit 1; }
+          [[ -z "$EVAL_RUN_ID" || "$EVAL_RUN_ID" =~ ^[0-9]+$ ]] || { echo "eval_run_id must be numeric"; exit 1; }
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${V2_RUN_ID}" > /tmp/v2-run.json
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BASELINE_RUN_ID}" > /tmp/baseline-run.json
+          echo '{}' > /tmp/eval-run.json
+          : > /tmp/v2-jobs.jsonl
+          if [[ -n "$EVAL_RUN_ID" ]]; then
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${EVAL_RUN_ID}" > /tmp/eval-run.json
+            for attempt in 1 2 3 4; do
+              if gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${V2_RUN_ID}/jobs?per_page=50&filter=latest" \
+                --jq '.jobs[] | {name, conclusion}' > /tmp/v2-jobs.jsonl; then break; fi
+              [[ "$attempt" == 4 ]] && { echo "could not list the jobs of run ${V2_RUN_ID}"; exit 1; }
+              sleep $((60 * attempt))
+            done
+          fi
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          def check(run, workflow, success=True):
+              assert run["path"] == workflow, run["path"]
+              assert run["head_branch"] == "main"
+              assert run["event"] == "workflow_dispatch"
+              assert run["status"] == "completed"
+              if success:
+                  assert run["conclusion"] == "success"
+              assert run["head_repository"]["full_name"] == run["repository"]["full_name"]
+
+          v2 = json.loads(Path("/tmp/v2-run.json").read_text())
+          evaluation = json.loads(Path("/tmp/eval-run.json").read_text())
+          check(json.loads(Path("/tmp/baseline-run.json").read_text()), ".github/workflows/phase1b-dev-full.yml")
+          if not os.environ["EVAL_RUN_ID"]:
+              check(v2, ".github/workflows/phase1b-dev-factcg-v2.yml")
+              report_sha = v2["head_sha"]
+          else:
+              # The v2 run's shards all succeeded and its own evaluation produced no
+              # report; the report is that of the single evaluation run of it.
+              check(v2, ".github/workflows/phase1b-dev-factcg-v2.yml", success=False)
+              jobs = [json.loads(line) for line in Path("/tmp/v2-jobs.jsonl").read_text().splitlines()]
+              plan = [job for job in jobs if job["name"] == "plan"]
+              shards = [job for job in jobs if job["name"].startswith("shard")]
+              evaluate = [job for job in jobs if job["name"] == "evaluate"]
+              assert len(plan) == 1 and plan[0]["conclusion"] == "success"
+              assert len(shards) == 248 and all(job["conclusion"] == "success" for job in shards)
+              assert len(evaluate) == 1 and evaluate[0]["conclusion"] != "success"
+              check(evaluation, ".github/workflows/phase1b-dev-factcg-v2-evaluate.yml")
+              title = f"FactCG v2 DEV-A evaluation of run {os.environ['V2_RUN_ID']}"
+              assert evaluation["display_title"] == title, evaluation["display_title"]
+              report_sha = evaluation["head_sha"]
+          Path("/tmp/shas.env").write_text(f"{v2['head_sha']}\n{report_sha}\n")
+          PY
+          v2_sha=$(sed -n 1p /tmp/shas.env)
+          report_sha=$(sed -n 2p /tmp/shas.env)
+          [[ "$v2_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "unexpected DEV-A head SHA"; exit 1; }
+          [[ "$report_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "unexpected evaluation head SHA"; exit 1; }
+          # The code and preregistration that produced and evaluated DEV-A must be the
+          # ones applied to DEV-B: no adjustment after the DEV-A result.
+          git diff --exit-code "$v2_sha" HEAD -- \
+            docs/benchmarks/PREREG-FACTCG-V2-INFERENCE.md \
+            requirements-phase1b-protected.txt \
+            scripts/benchmarks/phase1b/factcg_v2.py \
+            scripts/benchmarks/phase1b/factcg_v2_eval.py \
+            scripts/benchmarks/phase1b/factcg_v2_confirm.py \
+            scripts/benchmarks/phase1b/error_analysis.py \
+            scripts/benchmarks/phase1b/calibration.py \
+            scripts/benchmarks/phase1b/calibration_v2 \
+            scripts/benchmarks/phase1b/common.py \
+            scripts/benchmarks/phase1b/encrypt_artifact.py \
+            scripts/benchmarks/phase1b/manifest_artifact.py \
+            scripts/benchmarks/phase1b/score_cache.py \
+            scripts/benchmarks/phase1b/protocols.py \
+            scripts/benchmarks/phase1b/run_shard.py \
+            .github/workflows/phase1b-dev-factcg-v2.yml
+          # The workflows that evaluated DEV-A and confirm DEV-B are those of the
+          # evaluation run (or of the v2 run when it evaluated itself).
+          git diff --exit-code "$report_sha" HEAD -- \
+            scripts/benchmarks/phase1b/run_artifacts.py \
+            .github/workflows/phase1b-dev-factcg-v2-evaluate.yml \
+            .github/workflows/phase1b-dev-factcg-v2-confirm.yml
+          echo "DEV_A_RUN_VERIFIED head_sha=${v2_sha} report_sha=${report_sha}; code unchanged"
+          echo "V2_SHA=${v2_sha}" >> "$GITHUB_ENV"
+          echo "REPORT_RUN_ID=${EVAL_RUN_ID:-$V2_RUN_ID}" >> "$GITHUB_ENV"
+      # One artifact at a time, with waits on rate limits and digest checks.
+      - name: Download the DEV-A parts, gold labels, manifest, report and baseline scores
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V2_RUN_ID: ${{ inputs.v2_run_id }}
+          BASELINE_RUN_ID: ${{ inputs.baseline_run_id }}
+        run: |
+          set -euo pipefail
+          python scripts/benchmarks/phase1b/run_artifacts.py --run-id "$V2_RUN_ID" \
+            --prefix phase1b-factcg-v2-encrypted- --expect 248 --dest /tmp/phase1b-encrypted
+          python scripts/benchmarks/phase1b/run_artifacts.py --run-id "$V2_RUN_ID" \
+            --name phase1b-factcg-v2-gold-label-cache --expect 1 --dest /tmp/phase1b-gold-labels
+          python scripts/benchmarks/phase1b/run_artifacts.py --run-id "$V2_RUN_ID" \
+            --name phase1b-factcg-v2-manifest-encrypted --expect 1 --dest /tmp/phase1b-manifest
+          python scripts/benchmarks/phase1b/run_artifacts.py --run-id "$REPORT_RUN_ID" \
+            --name phase1b-factcg-v2-eval --expect 1 --dest /tmp/phase1b-dev-a-report
+          python scripts/benchmarks/phase1b/run_artifacts.py --run-id "$BASELINE_RUN_ID" \
+            --name phase1b-dev-score-cache --expect 1 --dest /tmp/phase1b-baseline-cache
+          test "$(find /tmp/phase1b-encrypted -name '*.json' | wc -l)" -eq 248
+      - name: Decrypt the DEV manifest of the DEV-A run inside protected job
+        env:
+          PHASE1B_ARTIFACT_ENCRYPTION_KEY: ${{ secrets.PHASE1B_ARTIFACT_ENCRYPTION_KEY }}
+          RUN_ID: ${{ inputs.v2_run_id }}
+        run: |
+          set -euo pipefail
+          python scripts/benchmarks/phase1b/manifest_artifact.py decrypt \
+            --input /tmp/phase1b-manifest/phase1b-manifest.json.aesgcm \
+            --output /tmp/phase1b-manifest/phase1b-manifest.json \
+            --run-id "$RUN_ID" --code-sha "$V2_SHA"
+          rm -f /tmp/phase1b-manifest/phase1b-manifest.json.aesgcm
+      - name: Decrypt in protected job and confirm the nominee on DEV-B (aggregate only)
+        env:
+          PHASE1B_ARTIFACT_ENCRYPTION_KEY: ${{ secrets.PHASE1B_ARTIFACT_ENCRYPTION_KEY }}
+          PHASE1B_GOLD_LABEL_ENCRYPTION_KEY: ${{ secrets.PHASE1B_GOLD_LABEL_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          trap 'rm -rf /tmp/phase1b-encrypted /tmp/phase1b-gold-labels /tmp/phase1b-baseline-cache /tmp/phase1b-manifest' EXIT
+          mkdir -p /tmp/phase1b-output
+          python scripts/benchmarks/phase1b/factcg_v2_confirm.py \
+            --encrypted-dir /tmp/phase1b-encrypted \
+            --gold-labels /tmp/phase1b-gold-labels/phase1b-dev-gold-label-cache.json \
+            --official-score-cache /tmp/phase1b-baseline-cache/phase1b-dev-score-cache.json \
+            --dev-a-report /tmp/phase1b-dev-a-report/phase1b-factcg-v2-eval.json \
+            --expected-parts 248 \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --parts-per-shard 8 \
+            --output /tmp/phase1b-output/phase1b-factcg-v2-confirm.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("/tmp/phase1b-output/phase1b-factcg-v2-confirm.json").read_text())
+          serialized = json.dumps(report, sort_keys=True)
+          assert report["partition"] == "DEV-B, parameters frozen on DEV-A"
+          assert report["control_check"]["matches_official"] is True
+          assert report["confirmation_rule"]["comparisons"] == 1
+          assert report["instance_level_output_published"] is False
+          assert "record_id" not in serialized
+          assert "records" not in serialized
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phase1b-factcg-v2-confirm
+          path: /tmp/phase1b-output/phase1b-factcg-v2-confirm.json
+          if-no-files-found: error
+          retention-days: 90
+# No TEST split/job, no dispatch from repository tooling, and no automatic trigger.

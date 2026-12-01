@@ -1,10 +1,42 @@
 # AYORAI ATTRACTOR — Engineering Status
 
-Updated: 2026-11-21 — `main` @ `a91da0fb6d451b20433f0952516ec6d5e733bc39` (merge PR #621), before the merge of this status update. Post-closure audit: [audit/POST-CLOSURE-AUDIT-2026-11-21.md](audit/POST-CLOSURE-AUDIT-2026-11-21.md). Next-release preparation: [engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md).
+Updated: 2026-11-30 — `main` @ `194e1ef26a5d800949d527a18edb1b454b675bba` (merge PR #663). Este é o SHA de referência do retrato abaixo; esta atualização ainda depende do merge da PR #643. Post-closure audit: [audit/POST-CLOSURE-AUDIT-2026-11-21.md](audit/POST-CLOSURE-AUDIT-2026-11-21.md). Next-release preparation: [engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md).
 
 This file is the single source of current project status. Historical documents describe the SHA they audited and must not be treated as a live status dashboard.
 
 Historical snapshots and the previous execution-cycle merge table are preserved in [docs/history/STATUS-SNAPSHOTS.md](history/STATUS-SNAPSHOTS.md).
+
+## Estado atual — 2026-11-30
+
+- **`main`:** `194e1ef26a5d800949d527a18edb1b454b675bba` (PR #663); 17/17 check-runs concluídos com sucesso. O ruleset `Protecao-main-ATTRACTOR` está ativo, sem bypass, com os seis gates obrigatórios (Python 3.11/3.12/3.13, Golden, Judge e Security).
+- **Recuperação FactCG v2 DEV-A:** o run `46274781419` terminou com falha no job de avaliação por secondary rate limit durante o download paralelo das partes cifradas, antes do cálculo das métricas. O workflow de avaliação isolada `46453469680` terminou com sucesso. Nenhum resultado numérico ou artefato foi inspecionado nesta atualização; isso não é resultado RGC nem validação externa.
+- **PRs abertas no retrato:** #664 (FactCG v2 Research 3.0 D1; Draft, 21/21 checks success), #662 (escrita atômica de artefatos cifrados; Draft, 21/21), #646 (cobertura dos CLIs Phase 1b; Draft, 21/21), #643 (revisão RGC; Draft) e #656 (STATUS; Draft). Os checks da #643 e #656 são dos heads anteriores, não do head atualizado da #643.
+- **Documentação de status:** a PR #643 está sendo atualizada contra a `main` atual e passa a incluir o retrato de 2026-11-30; a CI do novo head precisa terminar. A #656 permanece aberta, sem merge, mas seu retrato de 2026-11-28 fica superado por esta atualização proposta.
+- **RGC PT-BR:** runner `rgc-eval/0.14.0`; DEC-021/022/023/027 aprovadas e implementadas em código/testes sintéticos. O pré-registro continua `[PROPOSTO]` com Emenda 11; o protocolo termina na Emenda 10; a Emenda 12 e a Emenda 11 no protocolo continuam aguardando decisão/autorização do mantenedor. A clarificação de `K` após `RULE_GAP` permanece proposta.
+- **Gates humanos:** Piloto 02 sem IA, segunda anotação independente, adjudicação, F-01, proveniência/vigência, completude D7 e isolamento da partição oculta permanecem pendentes. Não há resultado confirmatório RGC nem congelamento.
+- **Limites:** nenhum caso de piloto/benchmark foi criado, rotulado ou executado; Judge, Golden, manifests, hashes, corpus capturado e documentos normativos protegidos não foram alterados. Checks verdes são evidência de engenharia, não validação científica.
+
+## Atualização — 2026-11-28 (P4 concluída na engenharia)
+
+- **Integradas:** #651, #645, #653 e #652 (`main` @ `02a20a86`), com CI verde no HEAD final de cada uma.
+- **Inferência Phase 1b:** locks com hash (torch 2.14.0+cpu, transformers 5.24.0), segmentação do nltk 3.9.4 embutida, sem alertas conhecidos. Pontuações equivalentes às do ambiente histórico nos três modelos (diferença máxima 2,6e-6, nenhuma decisão trocada).
+- **Pendências do mantenedor:** chave gold no Environment, disparo do minimal na `main` atual, execução DEV completa e rota de acurácia ([benchmarks/ACCURACY-PLAN-2026-11-28.md](benchmarks/ACCURACY-PLAN-2026-11-28.md)).
+- Relatório: [audit/P4-CLOSURE-REPORT-2026-11-28.md](audit/P4-CLOSURE-REPORT-2026-11-28.md).
+
+## Atualização — 2026-11-28 (P3/A1 validada em operação)
+
+- **Execução protegida minimal `46153767025`:** sucesso na `main` @ `5fe34da8`, com aprovação do mantenedor no Environment em cada job.
+- **Isolamento gold:** rótulos gold descartados, nenhum rótulo na entrada de inferência, artefatos intermediários cifrados, agregado sem dados por instância.
+- **DEC-034 (opção A, #649):** no DEV fixado, 46 identidades repetidas; 45 cópias removidas e 5 identidades com rótulos divergentes excluídas; 30.365 identidades mantidas.
+- **Situação:** P3/A1 concluída com ressalvas. Falta a validação científica (execução DEV completa, que exige a chave gold disponível ao workflow). Relatório: [audit/P3-OPERATIONAL-VALIDATION-2026-11-28.md](audit/P3-OPERATIONAL-VALIDATION-2026-11-28.md).
+- **Qualidade:** #648 integrada (logs de falha no log de verificação e no `JobExecutor`; `Makefile` alinhado à CI).
+
+## Atualização — 2026-11-28 (P2 e P3 integradas)
+
+- **P2, trilha verificável (ADR-010):** #634 integrada em 2026-11-22 (`3932d171`). Relatório: [audit/P2-CLOSURE-REPORT.md](audit/P2-CLOSURE-REPORT.md).
+- **P3/A1, isolamento dos rótulos gold no DEV da Phase 1b:** #644 integrada em 2026-11-28 (`ef5679c0`); substitui #635, #636 e #642. Retenção conforme a DEC-033 (opção A). Relatório: [audit/P3-CLOSURE-REPORT-2026-11-28.md](audit/P3-CLOSURE-REPORT-2026-11-28.md).
+- **Validação:** CI verde na `main` depois de cada merge; 3.392 testes; hashes do Golden inalterados. É evidência de software, não validação científica: nenhum workflow DEV ou TEST foi executado.
+- **Pendências do mantenedor antes de qualquer disparo DEV:** confirmar o Environment `international-benchmark-maintainer-approval` (só `main`, sem tags, aprovador obrigatório, dois secrets distintos) e autorizar o primeiro disparo (recomendado: minimal).
 
 ## Estado atual — 2026-11-21 (operação, homologação local e preparação de release)
 
