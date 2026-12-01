@@ -373,6 +373,73 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
     assert '"records"' not in serialized
     assert '"gold"' not in serialized
 
+    flipped_gold = {
+        record_id: (1 - value if split[record_id] == "DEV-B" else value)
+        for record_id, value in gold.items()
+    }
+    flipped_rows = {
+        model: [
+            {
+                "record_id": record_id,
+                "cohort": cohort,
+                "score": (
+                    1.0 - row["score"]
+                    if split[record_id] == "DEV-B"
+                    else row["score"]
+                ),
+            }
+            for row in score_rows[model]
+            for record_id, cohort in [(row["record_id"], row["cohort"])]
+        ]
+        for model in ("factcg", "minicheck")
+    }
+    flipped_score_cache = build_score_cache(
+        flipped_rows,
+        protocols={},
+        manifest_sha256=manifest["manifest_sha256"],
+        source_run_id=source_run_id,
+        source_code_sha=source_code_sha,
+        calibration_v2=None,
+    )
+    flipped_score_envelope = encrypt_score_cache(
+        flipped_score_cache,
+        key=score_key,
+        dataset_revision=dataset_revision,
+        code_sha=source_code_sha,
+    )
+    flipped_gold_cache = build_gold_label_cache(
+        [
+            {
+                "record_id": record_id,
+                "cohort": cohort,
+                "gold": "SUPPORTED" if flipped_gold[record_id] else "NOT_SUPPORTED",
+            }
+            for record_id, cohort in zip(ids, cohorts, strict=True)
+        ],
+        manifest_sha256=manifest["manifest_sha256"],
+        source_run_id=source_run_id,
+    )
+    flipped_gold_envelope = encrypt_gold_label_cache(
+        flipped_gold_cache,
+        key=gold_key,
+        dataset_revision=dataset_revision,
+        code_sha=source_code_sha,
+    )
+    flipped_report = ev.evaluate_protected_artifacts(
+        manifest,
+        flipped_score_envelope,
+        flipped_gold_envelope,
+        nli_envelopes,
+        n0,
+        source_run_id=source_run_id,
+        workflow_run_id=workflow_run_id,
+        workflow_code_sha=workflow_code_sha,
+        score_key=score_key,
+        gold_key=gold_key,
+        replicates=100,
+    )
+    assert flipped_report["report_sha256"] == report["report_sha256"]
+
 
 
 def test_holm_and_bootstrap_helpers_are_deterministic() -> None:
