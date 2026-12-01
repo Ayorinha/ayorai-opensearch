@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Verify the v2 evaluator is frozen except for its maintainer-approval gate."""
+
+from __future__ import annotations
+
+import argparse
+import ast
+from pathlib import Path
+from typing import Any
+
+GATE_FUNCTIONS = {"preregistration_approved", "_require_approved_preregistration"}
+
+
+def _module(source: str) -> tuple[ast.Module, dict[str, ast.FunctionDef]]:
+    tree = ast.parse(source)
+    functions = {
+        node.name: node
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    if len(functions) != sum(
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) for node in tree.body
+    ):
+        raise ValueError("duplicate top-level function definitions")
+    return tree, functions
+
+
+def _without_gate(tree: ast.Module) -> str:
+    body = [
+        node
+        for node in tree.body
+        if not (
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name in GATE_FUNCTIONS
+        )
+    ]
+    return ast.dump(ast.Module(body=body, type_ignores=tree.type_ignores), include_attributes=False)
+
+
+def _call_names(node: ast.AST) -> set[str]:
+    return {
+        item.func.attr if isinstance(item.func, ast.Attribute) else item.func.id
+        for item in ast.walk(node)
+        if isinstance(item, ast.Call)
+        and isinstance(item.func, (ast.Attribute, ast.Name))
+    }
+
+
+def _string_constants(node: ast.AST) -> set[str]:
+    return {
+        item.value
+        for item in ast.walk(node)
+        if isinstance(item, ast.Constant) and isinstance(item.value, str)
+    }
+
+
+def _is_hardened_gate(
+    approval: ast.FunctionDef | ast.AsyncFunctionDef,
+    require: ast.FunctionDef | ast.AsyncFunctionDef,
+) -> bool:
+    calls = _call_names(approval)
+    strings = _string_constants(approval)
+    imports_date = any(
+        isinstance(item, ast.ImportFrom)
+        and item.module == "datetime"
+        and any(alias.name == "date" for alias in item.names)
+        for item in ast.walk(approval)
+    )
+    gate_body = (
+        imports_date
+        and {"splitlines", "strip", "startswith", "endswith", "fromisoformat", "len"}
+        <= calls
+        and {"**Estado:**", " em ", ".", ">", "```", "~~~"} <= strings
+        and "status_lines" in {item.id for item in ast.walk(approval) if isinstance(item, ast.Name)}
+    )
+    require_calls = _call_names(require)
+    require_strings = _string_constants(require)
+    return (
+        gate_body
+        and "preregistration_approved" in require_calls
+        and "SystemExit" in require_strings
+    )
+
+
+def verify_gate_only_change(source: str, current: str) -> None:
+    source_tree, source_functions = _module(source)
+    current_tree, current_functions = _module(current)
+    if "_require_approved_preregistration" not in source_functions:
+        raise ValueError("source v2 evaluator has no approval gate")
+    if "_require_approved_preregistration" not in current_functions:
+        raise ValueError("current v2 evaluator has no approval gate")
+    if _without_gate(source_tree) != _without_gate(current_tree):
+        raise ValueError("v2 evaluator changed outside the maintainer-approval gate")
+
+    source_has_hardened_gate = "preregistration_approved" in source_functions
+    current_has_hardened_gate = "preregistration_approved" in current_functions
+    if source_has_hardened_gate and not current_has_hardened_gate:
+        raise ValueError("current v2 evaluator removed the hardened approval gate")
+    if current_has_hardened_gate:
+        if not _is_hardened_gate(
+            current_functions["preregistration_approved"],
+            current_functions["_require_approved_preregistration"],
+        ):
+            raise ValueError("current v2 approval gate is not the tested explicit-status gate")
+    elif ast.dump(
+        source_functions["_require_approved_preregistration"], include_attributes=False
+    ) != ast.dump(
+        current_functions["_require_approved_preregistration"], include_attributes=False
+    ):
+        raise ValueError("legacy approval gate changed without the hardened replacement")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--source", required=True, type=Path)
+    parser.add_argument("--current", required=True, type=Path)
+    args = parser.parse_args()
+    verify_gate_only_change(
+        args.source.read_text(encoding="utf-8"),
+        args.current.read_text(encoding="utf-8"),
+    )
+    print("V2_EVALUATOR_FROZEN: only the maintainer-approval gate may differ")
+
+
+if __name__ == "__main__":
+    main()
