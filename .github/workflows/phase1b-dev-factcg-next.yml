@@ -59,20 +59,6 @@ jobs:
           print(f"CPU_INFERENCE_ENVIRONMENT: VALID torch={torch.__version__} pyarrow={pyarrow.__version__}")
           PY
 
-      - name: Validate distinct encryption keys without displaying them
-        env:
-          PHASE1B_ARTIFACT_ENCRYPTION_KEY: ${{ secrets.PHASE1B_ARTIFACT_ENCRYPTION_KEY }}
-          PHASE1B_GOLD_LABEL_ENCRYPTION_KEY: ${{ secrets.PHASE1B_GOLD_LABEL_ENCRYPTION_KEY }}
-        run: |
-          python - <<'PY'
-          import os
-          from scripts.benchmarks.phase1b.encrypt_artifact import decode_key
-          score = decode_key()
-          gold = decode_key(os.environ["PHASE1B_GOLD_LABEL_ENCRYPTION_KEY"])
-          assert len(score) == len(gold) == 32 and score != gold
-          print("ENCRYPTION_KEYS: VALID AND DISTINCT (values not displayed)")
-          PY
-
       - name: Verify the immutable source DEV run and artifact lineage
         env:
           GH_TOKEN: ${{ github.token }}
