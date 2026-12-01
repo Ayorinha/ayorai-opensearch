@@ -71,7 +71,9 @@ def select_evidence(
     best = sorted(range(len(sentences)), key=lambda i: (-relevance[i], i))[:top_k]
     chosen: set[int] = set()
     for i in best:
-        chosen.update(range(max(0, i - neighbors), min(len(sentences), i + neighbors + 1)))
+        chosen.update(
+            range(max(0, i - neighbors), min(len(sentences), i + neighbors + 1))
+        )
     return sorted(chosen)
 
 
@@ -154,7 +156,9 @@ def verify_claim(
             or not math.isfinite(float(contradiction))
             or not 0 <= contradiction <= 1
         ):
-            raise ValueError("verifier contradiction must be a finite probability or None")
+            raise ValueError(
+                "verifier contradiction must be a finite probability or None"
+            )
         supports.append(float(support))
         if contradiction is not None:
             contradictions.append(float(contradiction))
