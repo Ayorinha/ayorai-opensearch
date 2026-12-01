@@ -106,14 +106,21 @@ def test_dev_a_inference_scores_only_the_frozen_partition() -> None:
     assert package["record_count"] == len(expected)
     assert package["split_mapping_sha256"] == split_sha
     assert len(verifier.seen) == len(expected)
-    expected_docs = {
-        row["doc"] for row in rows if row["record_id"] in expected
-    }
+    expected_docs = {row["doc"] for row in rows if row["record_id"] in expected}
     assert set(verifier.seen) == expected_docs
-    assert all(set(row) == {
-        "record_id", "cohort", "support", "contradiction",
-        "windows", "truncated_windows", "claim_truncated",
-    } for row in package["records"])
+    assert all(
+        set(row)
+        == {
+            "record_id",
+            "cohort",
+            "support",
+            "contradiction",
+            "windows",
+            "truncated_windows",
+            "claim_truncated",
+        }
+        for row in package["records"]
+    )
     assert package["instance_level_output_published"] is False
 
 
