@@ -444,7 +444,10 @@ def evaluate_protected_artifacts(
         indexed = {row["record_id"]: row for row in rows}
         if len(indexed) != len(rows) or set(indexed) != expected_dev_a:
             raise ValueError(f"{model} output must cover DEV-A exactly once and no DEV-B")
-        if any(indexed[record_id].get("cohort") != cohort_by_id[record_id] for record_id in indexed):
+        if any(
+            indexed[record_id].get("cohort") != cohort_by_id[record_id]
+            for record_id in indexed
+        ):
             raise ValueError(f"{model} output cohort does not match the DEV manifest")
         nli_rows[model] = indexed
 
