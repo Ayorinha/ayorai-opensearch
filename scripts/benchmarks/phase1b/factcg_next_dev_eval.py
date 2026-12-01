@@ -34,7 +34,10 @@ used; TEST is not read.
 
 from __future__ import annotations
 
+import argparse
+import json
 import math
+import os
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -47,8 +50,13 @@ if str(ROOT) not in sys.path:
 from scripts.benchmarks.phase1b.calibration import calibrate_by_cohort  # noqa: E402
 from scripts.benchmarks.phase1b.calibration_v2 import crossfit_folds, split_dev_a_b  # noqa: E402
 from scripts.benchmarks.phase1b.calibration_v2.aggregate import COHORTS  # noqa: E402
-from scripts.benchmarks.phase1b.common import canonical_json, sha256_bytes  # noqa: E402
+from scripts.benchmarks.phase1b.common import (  # noqa: E402
+    atomic_write_bytes,
+    canonical_json,
+    sha256_bytes,
+)
 from scripts.benchmarks.phase1b.error_analysis import crossfit_predictions  # noqa: E402
+from scripts.benchmarks.phase1b.factcg_next_scorers import NLI_MODELS  # noqa: E402
 from scripts.benchmarks.phase1b.factcg_v2_eval import (  # noqa: E402
     _auroc,
     _cohort_ba,
@@ -296,3 +304,241 @@ def evaluate(
     }
     report["report_sha256"] = sha256_bytes(canonical_json(report))
     return report
+
+
+def evaluate_protected_artifacts(
+    manifest: Mapping[str, Any],
+    score_cache_envelope: Mapping[str, Any],
+    gold_cache_envelope: Mapping[str, Any],
+    nli_envelopes: Mapping[str, Mapping[str, Any]],
+    n0_report: Mapping[str, Any],
+    *,
+    source_run_id: str,
+    workflow_run_id: str,
+    workflow_code_sha: str,
+    score_key: bytes,
+    gold_key: bytes,
+) -> dict[str, Any]:
+    """Join DEV-A-only scores and labels in memory after the N0 screen has completed."""
+    from scripts.benchmarks.phase1b.encrypt_artifact import decrypt_bytes
+    from scripts.benchmarks.phase1b.score_cache import (
+        decrypt_gold_label_cache,
+        decrypt_score_cache,
+    )
+
+    if score_key == gold_key:
+        raise ValueError("gold-label and score-cache encryption keys must be distinct")
+    manifest_body = {key: value for key, value in manifest.items() if key != "manifest_sha256"}
+    if manifest.get("manifest_sha256") != sha256_bytes(canonical_json(manifest_body)):
+        raise ValueError("DEV manifest digest verification failed")
+    if manifest.get("split") != "dev":
+        raise ValueError("only DEV artifacts are accepted")
+
+    cache = decrypt_score_cache(dict(score_cache_envelope), key=score_key)
+    labels = decrypt_gold_label_cache(dict(gold_cache_envelope), key=gold_key)
+    for name, payload in (("score cache", cache), ("gold-label cache", labels)):
+        if (
+            str(payload.get("source_run_id")) != source_run_id
+            or payload.get("manifest_sha256") != manifest.get("manifest_sha256")
+            or payload.get("record_count") != manifest.get("sample_count")
+        ):
+            raise ValueError(f"{name} does not match the pinned DEV source run and manifest")
+    if cache.get("source_code_sha") != manifest.get("code_sha"):
+        raise ValueError("baseline score cache source code SHA does not match the manifest")
+    if set(cache.get("models", {})) < {"factcg", "minicheck"}:
+        raise ValueError("baseline cache must contain FactCG and MiniCheck scores")
+
+    model_packages: dict[str, dict[str, Any]] = {}
+    provenance: dict[str, dict[str, str]] = {}
+    for model in ("deberta-nli", "modernbert-nli"):
+        if model not in nli_envelopes:
+            raise ValueError(f"missing encrypted NLI artifact for {model}")
+        envelope = dict(nli_envelopes[model])
+        metadata = envelope.get("metadata") or {}
+        spec = NLI_MODELS[model]
+        expected_metadata = {
+            "run_id": workflow_run_id,
+            "split": "dev",
+            "model_revision": spec["revision"],
+            "shard_id": model,
+            "dataset_revision": manifest["dataset_revision"],
+            "code_sha": workflow_code_sha,
+        }
+        if metadata != expected_metadata:
+            raise ValueError(f"encrypted NLI provenance mismatch for {model}")
+        private = json.loads(decrypt_bytes(envelope, key=score_key))
+        if (
+            private.get("schema_version") != "phase1b-factcg-next-nli-dev-a-v1"
+            or private.get("split") != "dev"
+            or private.get("partition") != "DEV-A only"
+            or private.get("model_id") != model
+            or private.get("shard_id") != model
+            or private.get("model_revision") != spec["revision"]
+            or private.get("dataset_revision") != manifest["dataset_revision"]
+            or private.get("dataset_sha256") != manifest.get("dataset_sha256")
+            or private.get("source_run_id") != source_run_id
+            or private.get("source_code_sha") != manifest.get("code_sha")
+            or private.get("code_sha") != workflow_code_sha
+            or private.get("document_count") != private.get("dev_a_count")
+            or private.get("instance_level_output_published") is not False
+        ):
+            raise ValueError(f"private NLI package provenance mismatch for {model}")
+        model_packages[model] = private
+        provenance[model] = {
+            "repo": spec["repo"],
+            "revision": spec["revision"],
+        }
+
+    first = model_packages["deberta-nli"]
+    second = model_packages["modernbert-nli"]
+    all_ids = list(first["all_dev_ids"])
+    all_cohorts = list(first["all_dev_cohorts"])
+    if (
+        all_ids != list(second["all_dev_ids"])
+        or all_cohorts != list(second["all_dev_cohorts"])
+        or len(all_ids) != manifest.get("sample_count")
+        or len(set(all_ids)) != len(all_ids)
+    ):
+        raise ValueError("NLI model outputs disagree on the full DEV identity manifest")
+    split, split_sha = split_dev_a_b(all_ids, all_cohorts)
+    if first.get("split_mapping_sha256") != split_sha or second.get(
+        "split_mapping_sha256"
+    ) != split_sha:
+        raise ValueError("NLI outputs do not match the frozen DEV-A/DEV-B partition")
+
+    expected_dev_a = {record_id for record_id, part in split.items() if part == "DEV-A"}
+    nli_rows: dict[str, dict[str, dict[str, Any]]] = {}
+    for model, package in model_packages.items():
+        rows = package.get("records")
+        if not isinstance(rows, list):
+            raise ValueError(f"NLI records are missing for {model}")
+        indexed = {row["record_id"]: row for row in rows}
+        if len(indexed) != len(rows) or set(indexed) != expected_dev_a:
+            raise ValueError(f"{model} output must cover DEV-A exactly once and no DEV-B")
+        nli_rows[model] = indexed
+
+    baseline: dict[str, dict[str, float]] = {}
+    for model in ("factcg", "minicheck"):
+        baseline[model] = {
+            row["record_id"]: float(row["score"])
+            for row in cache["models"][model]["records"]
+            if row["record_id"] in expected_dev_a
+        }
+        if set(baseline[model]) != expected_dev_a:
+            raise ValueError(f"baseline {model} cache does not cover DEV-A exactly")
+
+    label_by_id = {
+        row["record_id"]: row
+        for row in labels["records"]
+        if row["record_id"] in expected_dev_a
+    }
+    if set(label_by_id) != expected_dev_a:
+        raise ValueError("gold-label cache does not cover DEV-A exactly")
+    cohort_by_id = dict(zip(all_ids, all_cohorts, strict=True))
+
+    records: dict[str, dict[str, Any]] = {}
+    for record_id in sorted(expected_dev_a):
+        cohort = cohort_by_id[record_id]
+        if label_by_id[record_id]["cohort"] != cohort:
+            raise ValueError("gold-label cohort does not match DEV manifest")
+        scores = {
+            "factcg": baseline["factcg"][record_id],
+            "minicheck": baseline["minicheck"][record_id],
+            "deberta_nli": float(nli_rows["deberta-nli"][record_id]["support"]),
+            "modernbert_nli": float(nli_rows["modernbert-nli"][record_id]["support"]),
+        }
+        records[record_id] = {"cohort": cohort, "scores": scores}
+    gold = {
+        record_id: int(label_by_id[record_id]["gold"] == "SUPPORTED")
+        for record_id in expected_dev_a
+    }
+
+    if (
+        n0_report.get("schema_version") != "phase1b-factcg-next-n0-docnli-overlap-v1"
+        or n0_report.get("source_run_id") != source_run_id
+        or n0_report.get("source_code_sha") != manifest.get("code_sha")
+        or n0_report.get("dataset_revision") != manifest.get("dataset_revision")
+        or n0_report.get("split_mapping_sha256") != split_sha
+        or n0_report.get("partition") != "DEV-A only"
+        or n0_report.get("instance_level_output_published") is not False
+    ):
+        raise ValueError("N0 contamination report is missing or does not match DEV-A")
+    n0_body = {key: value for key, value in n0_report.items() if key != "report_sha256"}
+    if n0_report.get("report_sha256") != sha256_bytes(canonical_json(n0_body)):
+        raise ValueError("N0 contamination report digest verification failed")
+
+    report = evaluate(records, gold, all_ids, all_cohorts)
+    report["source_run_id"] = source_run_id
+    report["source_manifest_sha256"] = manifest["manifest_sha256"]
+    report["nli_provenance"] = provenance
+    report["contamination_n0"] = dict(n0_report)
+    report["report_sha256"] = sha256_bytes(
+        canonical_json({key: value for key, value in report.items() if key != "report_sha256"})
+    )
+    serialized = json.dumps(report, sort_keys=True)
+    if (
+        "record_id" in serialized
+        or '"records"' in serialized
+        or '"gold"' in serialized
+        or "instance_level_output_published" not in serialized
+    ):
+        raise ValueError("evaluation report contains instance-level or label data")
+    return report
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--score-cache", required=True, type=Path)
+    parser.add_argument("--gold-label-cache", required=True, type=Path)
+    parser.add_argument("--nli-dir", required=True, type=Path)
+    parser.add_argument("--n0-report", required=True, type=Path)
+    parser.add_argument("--source-run-id", required=True)
+    parser.add_argument("--workflow-run-id", required=True)
+    parser.add_argument("--workflow-code-sha", required=True)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+
+    require_approved_preregistration()
+    from scripts.benchmarks.phase1b.encrypt_artifact import decode_key
+
+    score_key = decode_key()
+    gold_key = decode_key(os.environ.get("PHASE1B_GOLD_LABEL_ENCRYPTION_KEY"))
+    envelopes = {
+        "deberta-nli": json.loads(
+            (args.nli_dir / "deberta-nli.json").read_text(encoding="utf-8")
+        ),
+        "modernbert-nli": json.loads(
+            (args.nli_dir / "modernbert-nli.json").read_text(encoding="utf-8")
+        ),
+    }
+    report = evaluate_protected_artifacts(
+        json.loads(args.manifest.read_text(encoding="utf-8")),
+        json.loads(args.score_cache.read_text(encoding="utf-8")),
+        json.loads(args.gold_label_cache.read_text(encoding="utf-8")),
+        envelopes,
+        json.loads(args.n0_report.read_text(encoding="utf-8")),
+        source_run_id=args.source_run_id,
+        workflow_run_id=args.workflow_run_id,
+        workflow_code_sha=args.workflow_code_sha,
+        score_key=score_key,
+        gold_key=gold_key,
+    )
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_bytes(args.output, canonical_json(report) + b"\\n")
+    print(
+        json.dumps(
+            {
+                "status": "evaluated",
+                "partition": "DEV-A only",
+                "qualifying": report["qualifying"],
+                "report_sha256": report["report_sha256"],
+                "instance_level_output_published": False,
+            },
+            sort_keys=True,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()
