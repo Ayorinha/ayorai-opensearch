@@ -94,6 +94,8 @@ def pack_sentences(
         if not sentence:
             continue
         size = count_tokens(sentence)
+        if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+            raise ValueError("token counts must be non-negative integers")
         if current and used + size > budget:
             windows.append(" ".join(current))
             current, used = [], 0
@@ -109,10 +111,15 @@ def pack_sentences(
 
 def label_indices(id2label: dict[Any, str]) -> dict[str, int]:
     """Map the three NLI labels to logit positions; refuse any other label set."""
-    names = {str(name).lower(): int(index) for index, name in id2label.items()}
-    if set(names) != set(LABELS):
-        raise ValueError(f"expected labels {LABELS}, got {sorted(names)}")
-    return {label: names[label] for label in LABELS}
+    if len(id2label) != len(LABELS):
+        raise ValueError(f"expected exactly {len(LABELS)} NLI labels")
+    try:
+        indexed = {int(index): str(name).lower() for index, name in id2label.items()}
+    except (TypeError, ValueError) as exc:
+        raise ValueError("NLI label indices must be integers") from exc
+    if set(indexed) != set(range(len(LABELS))) or set(indexed.values()) != set(LABELS):
+        raise ValueError(f"expected indices 0..2 mapped once to {LABELS}")
+    return {label: next(index for index, name in indexed.items() if name == label) for label in LABELS}
 
 
 def combine_windows(probabilities: Sequence[Sequence[float]], index: dict[str, int]) -> Verdict:
@@ -150,6 +157,10 @@ class NliVerifier:
 
         from scripts.benchmarks.phase1b.run_shard import load_pinned_tokenizer
 
+        if name not in NLI_MODELS:
+            raise ValueError(f"unknown NLI model: {name}")
+        if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
+            raise ValueError("batch_size must be a positive integer")
         spec = NLI_MODELS[name]
         self.name, self.spec, self.batch_size = name, spec, batch_size
         path = snapshot_download(
