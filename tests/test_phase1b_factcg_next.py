@@ -514,3 +514,20 @@ def test_failing_verifier_raises_instead_of_returning_a_score() -> None:
         pipe.verify_claim(
             "Alpha is red.", "Alpha.", sent_tokenize=_sents, verify=lambda e, c: (float("nan"), 0.1)
         )
+
+
+def test_inference_smoke_workflow_contract() -> None:
+    import re
+    from pathlib import Path
+
+    import yaml
+
+    path = Path(__file__).resolve().parents[1] / ".github/workflows/factcg-next-inference-smoke.yml"
+    text = path.read_text(encoding="utf-8")
+    workflow = yaml.load(text, Loader=yaml.BaseLoader)
+    assert "scripts/benchmarks/phase1b/factcg_next_*.py" in workflow["on"]["pull_request"]["paths"]
+    assert workflow["permissions"] == {"contents": "read"}
+    assert "secrets." not in text and "environment:" not in text  # synthetic text only
+    assert text.count("--require-hashes") == 2 and "pip check" in text
+    assert "factcg_next_smoke.py" in text and "nltk_resources.py" in text
+    assert not re.search(r"split[ =:]+test|evals/|LLM-AggreFact", text)
