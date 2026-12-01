@@ -27,7 +27,7 @@ def preregistration_approved(text):
     in_fence = False
     for raw_line in text.splitlines():
         stripped = raw_line.strip()
-        if stripped.startswith(chr(96) * 3) or stripped.startswith("~~~"):
+        if stripped.startswith(\\x60\\x60\\x60) or stripped.startswith("~~~"):
             in_fence = not in_fence
             continue
         if in_fence or stripped.startswith(">"):
