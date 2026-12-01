@@ -7,10 +7,10 @@ from scripts.benchmarks.phase1b.factcg_v2_gate_compat import verify_gate_only_ch
 SOURCE = '''\
 APPROVAL_LINE = "**Estado:** APROVADO pelo mantenedor"
 
-def _require_approved_preregistration():
-    text = "preregistration"
+def _require_approved_preregistration() -> None:
+    text = (ROOT / PREREGISTRATION).read_text(encoding="utf-8")
     if APPROVAL_LINE not in text:
-        raise SystemExit("not approved")
+        raise SystemExit("preregistration is not approved by the maintainer; refusing to run")
 
 def evaluate(value):
     return value + 1
@@ -45,10 +45,10 @@ def preregistration_approved(text):
         return False
     return True
 
-def _require_approved_preregistration():
-    text = "preregistration"
+def _require_approved_preregistration() -> None:
+    text = (ROOT / PREREGISTRATION).read_text(encoding="utf-8")
     if not preregistration_approved(text):
-        raise SystemExit("not approved")
+        raise SystemExit("preregistration is not approved by the maintainer; refusing to run")
 
 def evaluate(value):
     return value + 1
@@ -78,6 +78,15 @@ def test_refuses_a_weakened_or_removed_approval_gate() -> None:
     )
     with pytest.raises(ValueError, match="outside the maintainer-approval gate"):
         verify_gate_only_change(SOURCE, removed)
+
+
+def test_rejects_a_gate_helper_that_calls_the_checker_but_bypasses_it() -> None:
+    bypassed = HARDENED.replace(
+        "if not preregistration_approved(text):",
+        "if False and not preregistration_approved(text):",
+    )
+    with pytest.raises(ValueError, match="exact hardened implementation"):
+        verify_gate_only_change(SOURCE, bypassed)
 
 
 def test_allows_the_original_v2_file_when_it_is_unchanged() -> None:
