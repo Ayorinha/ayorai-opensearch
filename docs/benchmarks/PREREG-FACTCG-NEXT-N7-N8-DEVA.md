@@ -1,7 +1,6 @@
 # Pré-registro — FactCG Next, estudos N7 e N8 no DEV-A
 
-**Estado:** PROPOSTA — aguarda decisão do mantenedor. Nada deste estudo foi executado
-sobre dados do LLM-AggreFact.
+**Estado:** APROVADO pelo mantenedor em 2026-12-01.
 
 Linha experimental FactCG Next (`docs/benchmarks/research3/FACTCG-NEXT.md`). Não altera
 o FactCG oficial, seus limiares, os pré-registros do FactCG v2 e do H1, Judge, Golden,
@@ -69,10 +68,14 @@ RGC, TEST nem resultados registrados.
    N7 são iguais e fixos.
 5. **TEST não é lido.** Nenhum dado sintético é usado.
 6. **Verificação de contaminação (N0), feita antes de decifrar os rótulos:**
-   - mede a sobreposição de 13-gramas entre os documentos do DEV-A e o DocNLI de treino,
-     que está no treino do ModernBERT-NLI, com `factcg_next_contamination`, saída só
-     agregada;
-   - o percentual de documentos sinalizados é relatado por dataset;
+   - mede a sobreposição de 13-gramas entre os documentos únicos do DEV-A de cada
+     dataset e as premissas do DocNLI de treino (`tasksource/doc-nli`, revisão
+     `9b32389b6e21e232b8114f259f762f91fb486aff`, quatro arquivos com SHA-256 fixado), que
+     está no treino do ModernBERT-NLI;
+   - usa `factcg_next_contamination.overlap_by_stream`: todos os 13-gramas do DEV-A são
+     indexados, e um a cada 10 do treino é consultado. Isso detecta documentos copiados,
+     mas pode perder sobreposições curtas e isoladas;
+   - a saída é só agregada: o percentual de documentos sinalizados é relatado por dataset;
    - nenhum caso é excluído, porque excluir casos difíceis é proibido; a sobreposição é
      apenas uma ressalva de interpretação.
 
@@ -115,22 +118,26 @@ confirmação é uma decisão separada do mantenedor, tomada antes de qualquer d
 - Ganhos no DEV-A tendem a superestimar o efeito real, por causa do erro de magnitude
   após a seleção.
 
-## 8. Execução (depende de autorização)
+## 8. Execução
 
-1. **Implementar o workflow de inferência protegida** dos dois modelos novos, só no DEV-A,
-   no molde dos shards protegidos do v2: mesmas chaves, Environment
-   `international-benchmark-maintainer-approval`, saída cifrada e download sequencial com
-   `run_artifacts.py`.
-   - Esse workflow **ainda não existe**: a implementação precisa de autorização separada.
-   - Custo estimado de CPU: inferência do DeBERTa-NLI e do ModernBERT-NLI em cerca de 15
-     mil casos.
-2. Avaliação com `scripts/benchmarks/phase1b/factcg_next_dev_eval.py`, no job protegido,
-   com saída só agregada.
+1. **Workflow** `.github/workflows/phase1b-dev-factcg-next-n7n8.yml`, só por dispatch
+   manual em `main`, atrás do Environment `international-benchmark-maintainer-approval`:
+   - **plan:** a mesma construção do DEV, o mesmo manifesto e a mesma separação de rótulos
+     do v2;
+   - **shard (31 jobs):** `factcg_next_shard.py` pontua só os casos do DEV-A de cada
+     shard. O DEV-B é excluído antes da inferência, e os shards nunca recebem a chave dos
+     rótulos;
+   - **evaluate:**
+     - download sequencial (`run_artifacts.py`);
+     - N0 antes de decifrar os rótulos;
+     - `factcg_next_dev_eval.py`, que junta os escores com os escores oficiais do FactCG e
+       do MiniCheck da run 46191173647, verifica a cobertura e recusa casos do DEV-B.
+2. **O workflow e a avaliação recusam rodar** se a linha de estado deste documento não for
+   a de aprovado.
 3. **Ordem dos gates:**
-   - aprovação deste pré-registro, por commit do mantenedor que troca o estado por
-     `**Estado:** APROVADO pelo mantenedor em AAAA-MM-DD.`;
-   - merge do código;
-   - dispatch;
+   - aprovação deste pré-registro, por commit que troca a linha de estado;
+   - merge;
+   - dispatch com `baseline_run_id=46191173647`;
    - aprovação no Environment.
 4. Nenhum resultado é publicado sem autorização do mantenedor.
 

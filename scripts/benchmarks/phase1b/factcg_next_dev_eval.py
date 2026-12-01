@@ -217,3 +217,138 @@ def evaluate(
     }
     report["report_sha256"] = sha256_bytes(canonical_json(report))
     return report
+
+
+def assemble(
+    packages: Sequence[Mapping[str, Any]],
+    official_cache: Mapping[str, Any],
+    manifest: Mapping[str, Any],
+) -> tuple[dict[str, dict[str, Any]], list[str], list[str], dict[str, Any]]:
+    """Join the DEV-A shard packages with the official FactCG and MiniCheck scores.
+
+    Checks: every manifest shard has exactly one package; all packages share one split
+    digest, equal to the split of the full DEV ids of the official cache; the packages
+    cover every DEV-A record exactly once and no DEV-B record; cohorts agree; the official
+    cache covers the same DEV records as the manifest.
+    """
+    shard_ids = sorted(shard["shard_id"] for shard in manifest["shards"])
+    if sorted(p["shard_id"] for p in packages) != shard_ids:
+        raise ValueError("expected exactly one package per manifest shard")
+    for package in packages:
+        if package.get("schema_version") != "phase1b-factcg-next-private-v1":
+            raise ValueError("unexpected FactCG Next package schema")
+        if package.get("partition") != "DEV-A only":
+            raise ValueError("a package is not DEV-A only")
+    models = official_cache["models"]
+    for name in ("factcg", "minicheck"):
+        if name not in models:
+            raise ValueError(f"official score cache has no {name} scores")
+    official = {r["record_id"]: r for r in models["factcg"]["records"]}
+    minicheck = {r["record_id"]: float(r["score"]) for r in models["minicheck"]["records"]}
+    manifest_ids = {rid for shard in manifest["shards"] for rid in shard["record_ids"]}
+    if set(official) != manifest_ids or set(minicheck) != manifest_ids:
+        raise ValueError("official scores and manifest cover different DEV records")
+    all_ids = sorted(official)
+    all_cohorts = [str(official[i]["cohort"]) for i in all_ids]
+    split, digest = split_dev_a_b(all_ids, all_cohorts)
+    if {p["split_mapping_sha256"] for p in packages} != {digest}:
+        raise ValueError("a package used a different DEV-A/DEV-B split")
+    records: dict[str, dict[str, Any]] = {}
+    for package in packages:
+        for row in package["records"]:
+            rid = row["record_id"]
+            if rid in records:
+                raise ValueError("a DEV-A record is scored twice")
+            if split.get(rid) != "DEV-A":
+                raise SystemExit("leakage guard: a package contains a non-DEV-A record")
+            if row["cohort"] != official[rid]["cohort"]:
+                raise ValueError("cohort mismatch between package and official cache")
+            records[rid] = {
+                "cohort": row["cohort"],
+                "scores": {
+                    "factcg": float(official[rid]["score"]),
+                    "minicheck": minicheck[rid],
+                    "deberta_nli": float(row["deberta_nli"]["support"]),
+                    "modernbert_nli": float(row["modernbert_nli"]["support"]),
+                },
+            }
+    expected = {i for i, part in split.items() if part == "DEV-A"}
+    if set(records) != expected:
+        raise ValueError("packages do not cover every DEV-A record exactly once")
+    skipped = sum(int(p["dev_b_skipped_unscored"]) for p in packages)
+    if skipped != len(all_ids) - len(expected):
+        raise ValueError("DEV-B skip count does not match the split")
+    costs: dict[str, Any] = {}
+    for key in ("deberta_nli", "modernbert_nli"):
+        rows = [p["costs"][key] for p in packages]
+        pairs = sum(r["pairs"] for r in rows)
+        costs[key] = {
+            "revision": rows[0]["revision"],
+            "pairs": pairs,
+            "mean_latency_seconds": sum(r["latency_seconds"]["mean"] * r["pairs"] for r in rows)
+            / pairs,
+            "max_p95_latency_seconds": max(r["latency_seconds"]["p95"] for r in rows),
+            "max_p99_latency_seconds": max(r["latency_seconds"]["p99"] for r in rows),
+            "truncated_windows": sum(r["truncated_windows"] for r in rows),
+            "claims_truncated": sum(r["claims_truncated"] for r in rows),
+            "max_peak_rss_mb": max(r["peak_rss_mb_so_far"] or 0 for r in rows),
+        }
+    provenance = {
+        "dev_b_skipped_unscored": skipped,
+        "packages": len(packages),
+        "costs": costs,
+    }
+    return records, all_ids, all_cohorts, provenance
+
+
+def main() -> None:
+    import argparse
+    import json
+
+    from scripts.benchmarks.phase1b.common import atomic_write_bytes
+    from scripts.benchmarks.phase1b.encrypt_artifact import decode_key, decrypt_bytes
+    from scripts.benchmarks.phase1b.score_cache import (
+        decrypt_gold_label_cache,
+        decrypt_score_cache,
+    )
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--encrypted-dir", required=True, type=Path)
+    parser.add_argument("--gold-labels", required=True, type=Path)
+    parser.add_argument("--official-score-cache", required=True, type=Path)
+    parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--contamination-report", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    require_approved_preregistration()
+    import os
+
+    score_key = decode_key()
+    gold_key = decode_key(os.environ["PHASE1B_GOLD_LABEL_ENCRYPTION_KEY"])
+    if score_key == gold_key:
+        raise ValueError("gold-label and prediction encryption keys must be distinct")
+    packages = [
+        json.loads(decrypt_bytes(json.loads(path.read_text()), key=score_key))
+        for path in sorted(args.encrypted_dir.glob("*.json"))
+    ]
+    cache = decrypt_score_cache(json.loads(args.official_score_cache.read_text()), key=score_key)
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    records, all_ids, all_cohorts, provenance = assemble(packages, cache, manifest)
+    labels = decrypt_gold_label_cache(json.loads(args.gold_labels.read_text()), key=gold_key)
+    gold = {
+        row["record_id"]: int(row["gold"] == "SUPPORTED")
+        for row in labels["records"]
+        if row["record_id"] in records
+    }
+    report = evaluate(records, gold, all_ids, all_cohorts)
+    report.pop("report_sha256")
+    report["provenance"] = provenance
+    report["contamination_n0"] = json.loads(args.contamination_report.read_text())
+    report["report_sha256"] = sha256_bytes(canonical_json(report))
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_bytes(args.output, canonical_json(report) + b"\n")
+    print(json.dumps({"qualifying": report["qualifying"], "dev_a_count": report["dev_a_count"]}))
+
+
+if __name__ == "__main__":
+    main()
