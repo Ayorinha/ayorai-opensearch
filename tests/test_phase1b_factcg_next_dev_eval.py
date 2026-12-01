@@ -42,6 +42,13 @@ def _dev(per_cohort=60, seed=3, n7_signal=0.45, n8_signal=0.25):
     return records, gold, ids, cohorts, split
 
 
+def test_holm_and_bootstrap_helpers_are_deterministic() -> None:
+    result = ev.holm({"N8": 0.02, "N7": 0.01})
+    assert result["N7"] == {"p": 0.01, "adjusted_p": 0.02, "rejected": True}
+    assert result["N8"] == {"p": 0.02, "adjusted_p": 0.02, "rejected": True}
+    assert ev.bootstrap_p_one_sided([-1.0, 0.5, 1.0]) == 0.5
+
+
 def test_candidates_are_the_preregistered_fixed_functions() -> None:
     out = ev.candidate_scores(
         {"factcg": 0.8, "minicheck": 0.6, "deberta_nli": 0.3, "modernbert_nli": 0.7}
