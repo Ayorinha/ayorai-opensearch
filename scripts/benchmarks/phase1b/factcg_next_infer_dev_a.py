@@ -39,12 +39,15 @@ def score_dev_a(
     manifest: Mapping[str, Any],
     *,
     model: str,
+    source_run_id: str,
     verifier: Any,
     sent_tokenize: Callable[[str], list[str]],
 ) -> dict[str, Any]:
     """Validate full DEV identity coverage, then invoke the model on DEV-A records only."""
     if model not in NLI_MODELS:
         raise ValueError("model is not a preregistered FactCG Next NLI model")
+    if not source_run_id or not source_run_id.isdigit():
+        raise ValueError("source_run_id must be numeric")
     if (
         manifest.get("split") != "dev"
         or manifest.get("schema_version") != MANIFEST_SCHEMA_VERSION
@@ -133,7 +136,7 @@ def score_dev_a(
         "model_repo": NLI_MODELS[model]["repo"],
         "model_revision": NLI_MODELS[model]["revision"],
         "dataset_revision": manifest["dataset_revision"],
-        "source_run_id": str(manifest.get("source_run_id", "")),
+        "source_run_id": source_run_id,
         "source_code_sha": str(manifest["code_sha"]),
         "split_mapping_sha256": split_sha256,
         "all_dev_ids": ids,
@@ -156,6 +159,7 @@ def main() -> None:
     parser.add_argument("--dataset-path", required=True, type=Path)
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--model", required=True, choices=tuple(NLI_MODELS))
+    parser.add_argument("--source-run-id", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--nltk-data-dir", required=True, type=Path)
     args = parser.parse_args()
@@ -169,7 +173,8 @@ def main() -> None:
     prepare_nltk_runtime(load_nltk_pin(), args.nltk_data_dir)
     verifier = NliVerifier(args.model, pinned_tokenizer=True, per_claim_budget=True)
     package = score_dev_a(
-        rows, manifest, model=args.model, verifier=verifier, sent_tokenize=sent_tokenize
+        rows, manifest, model=args.model, source_run_id=args.source_run_id,
+        verifier=verifier, sent_tokenize=sent_tokenize
     )
     atomic_write_bytes(args.output, canonical_json(package) + b"\n")
     print(
