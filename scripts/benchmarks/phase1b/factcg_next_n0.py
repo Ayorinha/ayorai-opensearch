@@ -28,6 +28,7 @@ from scripts.benchmarks.phase1b.factcg_next_contamination import overlap_report,
 
 DOCNLI_REPO = "tasksource/doc-nli"
 DOCNLI_REVISION = "9b32389b6e21e232b8114f259f762f91fb486aff"
+DOCNLI_TRAIN_EXAMPLES = 861708
 NGRAM_SIZE = 13
 MIN_SHARED = 1
 
@@ -191,6 +192,10 @@ def main() -> None:
     training_index, examples, unique_premises, files = build_docnli_training_index(
         parquet_paths
     )
+    if examples != DOCNLI_TRAIN_EXAMPLES:
+        raise ValueError(
+            f"pinned DocNLI train split has {examples} rows; expected {DOCNLI_TRAIN_EXAMPLES}"
+        )
     result = build_n0_report(
         load_records(args.dataset_path),
         json.loads(args.manifest.read_text(encoding="utf-8")),
