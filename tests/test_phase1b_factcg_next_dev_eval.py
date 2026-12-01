@@ -154,8 +154,9 @@ def test_n0_uses_only_dev_a_documents_and_publishes_aggregates() -> None:
         for cohort in COHORTS
         for i in range(12)
     ]
-    ids = [row["record_id"] for row in rows]
-    cohorts = [row["dataset"] for row in rows]
+    ordered_rows = sorted(rows, key=lambda row: row["record_id"])
+    ids = [row["record_id"] for row in ordered_rows]
+    cohorts = [row["dataset"] for row in ordered_rows]
     manifest = {
         "schema_version": MANIFEST_SCHEMA_VERSION,
         "split": "dev",
@@ -291,10 +292,7 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
     )
 
     nli_envelopes = {}
-    for model, score_key_name in (
-        ("deberta-nli", "deberta_nli"),
-        ("modernbert-nli", "modernbert_nli"),
-    ):
+    for model in ("deberta-nli", "modernbert-nli"):
         private = {
             "schema_version": "phase1b-factcg-next-nli-dev-a-v1",
             "split": "dev",
