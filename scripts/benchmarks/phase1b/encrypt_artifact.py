@@ -84,7 +84,9 @@ def main() -> None:
     args = parser.parse_args()
     # Resolve the key before reading or parsing the private payload.
     key = decode_key()
-    package = json.loads(args.input.read_text(encoding="utf-8"))
+    # Validate and encrypt the same byte snapshot; a second path read could race.
+    input_bytes = args.input.read_bytes()
+    package = json.loads(input_bytes.decode("utf-8"))
     metadata = {
         "run_id": args.run_id,
         "split": "dev",
@@ -95,7 +97,7 @@ def main() -> None:
     }
     if package.get("split") != "dev" or package.get("shard_id") != args.shard_id:
         raise ValueError("private package metadata does not match requested encryption context")
-    envelope = encrypt_bytes(args.input.read_bytes(), key=key, metadata=metadata)
+    envelope = encrypt_bytes(input_bytes, key=key, metadata=metadata)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     serialized = json.dumps(envelope, sort_keys=True, separators=(",", ":"))
     args.output.write_text(serialized, encoding="utf-8")
