@@ -66,8 +66,13 @@ def select_evidence(
         raise ValueError("top_k must be >= 1 and neighbors >= 0")
     if len(sentences) != len(relevance):
         raise ValueError("one relevance score per sentence is required")
-    if any(not math.isfinite(float(score)) for score in relevance):
-        raise ValueError("relevance scores must be finite")
+    if any(
+        isinstance(score, bool)
+        or not isinstance(score, (int, float))
+        or not math.isfinite(float(score))
+        for score in relevance
+    ):
+        raise ValueError("relevance scores must be finite numbers")
     best = sorted(range(len(sentences)), key=lambda i: (-relevance[i], i))[:top_k]
     chosen: set[int] = set()
     for i in best:
@@ -85,16 +90,27 @@ def decide(
     contradiction_threshold: float,
 ) -> str:
     if (
-        not math.isfinite(float(support))
+        isinstance(support, bool)
+        or not isinstance(support, (int, float))
+        or not math.isfinite(float(support))
         or not 0 <= support <= 1
         or (
             contradiction is not None
-            and (not math.isfinite(float(contradiction)) or not 0 <= contradiction <= 1)
+            and (
+                isinstance(contradiction, bool)
+                or not isinstance(contradiction, (int, float))
+                or not math.isfinite(float(contradiction))
+                or not 0 <= contradiction <= 1
+            )
         )
     ):
         raise ValueError("support and contradiction must be finite probabilities")
     if (
-        not math.isfinite(float(support_threshold))
+        isinstance(support_threshold, bool)
+        or not isinstance(support_threshold, (int, float))
+        or isinstance(contradiction_threshold, bool)
+        or not isinstance(contradiction_threshold, (int, float))
+        or not math.isfinite(float(support_threshold))
         or not math.isfinite(float(contradiction_threshold))
         or not 0 <= support_threshold <= 1
         or not 0 <= contradiction_threshold <= 1
