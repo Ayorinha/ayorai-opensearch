@@ -119,10 +119,15 @@ def label_indices(id2label: dict[Any, str]) -> dict[str, int]:
         raise ValueError("NLI label indices must be integers") from exc
     if set(indexed) != set(range(len(LABELS))) or set(indexed.values()) != set(LABELS):
         raise ValueError(f"expected indices 0..2 mapped once to {LABELS}")
-    return {label: next(index for index, name in indexed.items() if name == label) for label in LABELS}
+    return {
+        label: next(index for index, name in indexed.items() if name == label)
+        for label in LABELS
+    }
 
 
-def combine_windows(probabilities: Sequence[Sequence[float]], index: dict[str, int]) -> Verdict:
+def combine_windows(
+    probabilities: Sequence[Sequence[float]], index: dict[str, int]
+) -> Verdict:
     """Max entailment and max contradiction over the windows of one document."""
     if not probabilities:
         raise ValueError("at least one window is required")
@@ -159,7 +164,11 @@ class NliVerifier:
 
         if name not in NLI_MODELS:
             raise ValueError(f"unknown NLI model: {name}")
-        if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
+        if (
+            isinstance(batch_size, bool)
+            or not isinstance(batch_size, int)
+            or batch_size < 1
+        ):
             raise ValueError("batch_size must be a positive integer")
         spec = NLI_MODELS[name]
         self.name, self.spec, self.batch_size = name, spec, batch_size
