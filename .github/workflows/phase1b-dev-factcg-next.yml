@@ -1,0 +1,255 @@
+name: Phase 1b DEV — FactCG Next N7/N8 (DEV-A only)
+
+# Manual, maintainer-gated exploratory selection. N0 runs before any gold-label key is
+# exposed. No DEV-B scoring, no TEST access, no automatic trigger or release action.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Confirm the protected FactCG Next DEV-A study
+        required: true
+        type: choice
+        options:
+          - factcg-next-n7-n8-dev-a
+        default: factcg-next-n7-n8-dev-a
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: phase1b-factcg-next-n7-n8-dev-a-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  SOURCE_RUN_ID: "46191173647"
+  SOURCE_CODE_SHA: "53fbf4ed145a3eac04806331f4c0b98ff4de754d"
+  INFERENCE_DATA: /tmp/phase1b-dev-inference.jsonl
+  NLTK_DATA_DIR: /tmp/phase1b-nltk-data
+  HF_HOME: /tmp/huggingface-cache
+
+jobs:
+  factcg-next-dev-a:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirmation == 'factcg-next-n7-n8-dev-a' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    environment: international-benchmark-maintainer-approval
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install hash-locked protected and CPU inference dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install "pip==25.2"
+          python -m pip install --require-hashes --only-binary :all: --no-deps --index-url https://pypi.org/simple -r requirements-phase1b-protected.txt
+          python -m pip install --require-hashes --only-binary :all: --no-deps --index-url https://download.pytorch.org/whl/cpu -r requirements-phase1b-torch-cpu.txt
+          python -m pip install --require-hashes --only-binary :all: --no-deps --index-url https://pypi.org/simple -r requirements-phase1b-inference.txt
+          python -m pip check
+          python - <<'PY'
+          import torch
+          assert torch.version.cuda is None, "Expected CPU-only PyTorch build"
+          import pyarrow
+          print(f"CPU_INFERENCE_ENVIRONMENT: VALID torch={torch.__version__} pyarrow={pyarrow.__version__}")
+          PY
+
+      - name: Verify the immutable source DEV run and artifact lineage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" > /tmp/phase1b-source-run.json
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          run = json.loads(Path("/tmp/phase1b-source-run.json").read_text())
+          assert run["path"] == ".github/workflows/phase1b-dev-full.yml", run["path"]
+          assert run["head_branch"] == "main"
+          assert run["event"] == "workflow_dispatch"
+          assert run["status"] == "completed" and run["conclusion"] == "success"
+          assert run["head_sha"] == os.environ["SOURCE_CODE_SHA"]
+          assert run["head_repository"]["full_name"] == run["repository"]["full_name"]
+          print("SOURCE_DEV_RUN_VERIFIED")
+          PY
+
+      - name: Download the encrypted source manifest sequentially
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/benchmarks/phase1b/run_artifacts.py \
+            --run-id "$SOURCE_RUN_ID" \
+            --name phase1b-dev-full-manifest-encrypted \
+            --expect 1 --dest /tmp/phase1b-source-manifest
+
+      - name: Download the encrypted inference input sequentially
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/benchmarks/phase1b/run_artifacts.py \
+            --run-id "$SOURCE_RUN_ID" \
+            --name phase1b-dev-inference-data-encrypted \
+            --expect 1 --dest /tmp/phase1b-source-inference
+
+      - name: Download the encrypted baseline score cache sequentially
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/benchmarks/phase1b/run_artifacts.py \
+            --run-id "$SOURCE_RUN_ID" \
+            --name phase1b-dev-score-cache \
+            --expect 1 --dest /tmp/phase1b-source-score-cache
+
+      - name: Download the encrypted gold-label cache sequentially (do not decrypt)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/benchmarks/phase1b/run_artifacts.py \
+            --run-id "$SOURCE_RUN_ID" \
+            --name phase1b-dev-gold-label-cache \
+            --expect 1 --dest /tmp/phase1b-source-gold-labels
+
+      - name: Decrypt only the DEV manifest and inference-only inputs
+        env:
+          PHASE1B_ARTIFACT_ENCRYPTION_KEY: ${{ secrets.PHASE1B_ARTIFACT_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/phase1b-manifest
+          python scripts/benchmarks/phase1b/manifest_artifact.py decrypt \
+            --input /tmp/phase1b-source-manifest/phase1b-manifest.json.aesgcm \
+            --output /tmp/phase1b-manifest/phase1b-manifest.json \
+            --run-id "$SOURCE_RUN_ID" --code-sha "$SOURCE_CODE_SHA"
+          python scripts/benchmarks/phase1b/inference_artifact.py decrypt \
+            --input /tmp/phase1b-source-inference/phase1b-dev-inference.jsonl.aesgcm \
+            --output "$INFERENCE_DATA" \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --run-id "$SOURCE_RUN_ID" --code-sha "$SOURCE_CODE_SHA"
+
+      - name: Require approved N7/N8 preregistration before N0 or inference
+        run: |
+          python - <<'PY'
+          from scripts.benchmarks.phase1b.factcg_next_dev_eval import require_approved_preregistration
+          require_approved_preregistration()
+          print("N7_N8_PREREGISTRATION: APPROVED")
+          PY
+
+      - name: Prepare the pinned NLTK runtime
+        run: python scripts/benchmarks/phase1b/nltk_resources.py --data-dir "$NLTK_DATA_DIR"
+
+      # N0 is mandatory and precedes any step that receives the gold-label key.
+      - name: N0 — compare DEV-A documents with pinned DocNLI train premises
+        run: |
+          set -euo pipefail
+          python scripts/benchmarks/phase1b/factcg_next_n0.py \
+            --dataset-path "$INFERENCE_DATA" \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --output /tmp/phase1b-n0-report.json
+
+      - name: Infer DeBERTa-NLI on DEV-A only; encrypt before artifact handling
+        env:
+          PHASE1B_ARTIFACT_ENCRYPTION_KEY: ${{ secrets.PHASE1B_ARTIFACT_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          DATASET_REVISION="$(python -c 'import json; print(json.load(open("/tmp/phase1b-manifest/phase1b-manifest.json"))["dataset_revision"])')"
+          MODEL_REVISION="$(python -c 'from scripts.benchmarks.phase1b.factcg_next_scorers import NLI_MODELS; print(NLI_MODELS["deberta-nli"]["revision"])')"
+          python scripts/benchmarks/phase1b/factcg_next_infer_dev_a.py \
+            --dataset-path "$INFERENCE_DATA" \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --model deberta-nli --source-run-id "$SOURCE_RUN_ID" \
+            --code-sha "$GITHUB_SHA" \
+            --nltk-data-dir "$NLTK_DATA_DIR" \
+            --output /tmp/phase1b-private-deberta-nli.json
+          python scripts/benchmarks/phase1b/encrypt_artifact.py \
+            --input /tmp/phase1b-private-deberta-nli.json \
+            --output /tmp/phase1b-nli-encrypted/deberta-nli.json \
+            --run-id "$GITHUB_RUN_ID" \
+            --model-revision "$MODEL_REVISION" \
+            --shard-id deberta-nli \
+            --dataset-revision "$DATASET_REVISION" \
+            --code-sha "$GITHUB_SHA"
+          rm -f /tmp/phase1b-private-deberta-nli.json
+
+      - name: Infer ModernBERT-NLI on DEV-A only; encrypt before artifact handling
+        env:
+          PHASE1B_ARTIFACT_ENCRYPTION_KEY: ${{ secrets.PHASE1B_ARTIFACT_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          DATASET_REVISION="$(python -c 'import json; print(json.load(open("/tmp/phase1b-manifest/phase1b-manifest.json"))["dataset_revision"])')"
+          MODEL_REVISION="$(python -c 'from scripts.benchmarks.phase1b.factcg_next_scorers import NLI_MODELS; print(NLI_MODELS["modernbert-nli"]["revision"])')"
+          python scripts/benchmarks/phase1b/factcg_next_infer_dev_a.py \
+            --dataset-path "$INFERENCE_DATA" \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --model modernbert-nli --source-run-id "$SOURCE_RUN_ID" \
+            --code-sha "$GITHUB_SHA" \
+            --nltk-data-dir "$NLTK_DATA_DIR" \
+            --output /tmp/phase1b-private-modernbert-nli.json
+          python scripts/benchmarks/phase1b/encrypt_artifact.py \
+            --input /tmp/phase1b-private-modernbert-nli.json \
+            --output /tmp/phase1b-nli-encrypted/modernbert-nli.json \
+            --run-id "$GITHUB_RUN_ID" \
+            --model-revision "$MODEL_REVISION" \
+            --shard-id modernbert-nli \
+            --dataset-revision "$DATASET_REVISION" \
+            --code-sha "$GITHUB_SHA"
+          rm -f /tmp/phase1b-private-modernbert-nli.json "$INFERENCE_DATA"
+
+      - name: Upload encrypted DEV-A NLI scores only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phase1b-factcg-next-nli-dev-a-encrypted
+          path: /tmp/phase1b-nli-encrypted/*.json
+          if-no-files-found: error
+          retention-days: 7
+
+      # The gold-label key first becomes available here, after N0 and both DEV-A inferences.
+      - name: Evaluate N7/N8 against C0 on DEV-A; publish aggregate-only report
+        env:
+          PHASE1B_ARTIFACT_ENCRYPTION_KEY: ${{ secrets.PHASE1B_ARTIFACT_ENCRYPTION_KEY }}
+          PHASE1B_GOLD_LABEL_ENCRYPTION_KEY: ${{ secrets.PHASE1B_GOLD_LABEL_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          python scripts/benchmarks/phase1b/factcg_next_dev_eval.py \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --score-cache /tmp/phase1b-source-score-cache/phase1b-dev-score-cache.json \
+            --gold-label-cache /tmp/phase1b-source-gold-labels/phase1b-dev-gold-label-cache.json \
+            --nli-dir /tmp/phase1b-nli-encrypted \
+            --n0-report /tmp/phase1b-n0-report.json \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --workflow-run-id "$GITHUB_RUN_ID" \
+            --workflow-code-sha "$GITHUB_SHA" \
+            --output /tmp/phase1b-factcg-next-report.json
+
+      - name: Upload aggregate-only N0 and N7/N8 report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phase1b-factcg-next-n7-n8-dev-a-report
+          path: /tmp/phase1b-factcg-next-report.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove private DEV inputs, caches and intermediate files
+        if: ${{ always() }}
+        run: |
+          rm -rf \
+            "$INFERENCE_DATA" \
+            "$NLTK_DATA_DIR" \
+            "$HF_HOME" \
+            /tmp/phase1b-source-run.json \
+            /tmp/phase1b-source-manifest \
+            /tmp/phase1b-source-inference \
+            /tmp/phase1b-source-score-cache \
+            /tmp/phase1b-source-gold-labels \
+            /tmp/phase1b-manifest \
+            /tmp/phase1b-nli-encrypted \
+            /tmp/phase1b-n0-report.json \
+            /tmp/phase1b-factcg-next-report.json \
+            /tmp/phase1b-private-*.json
+
+# Manual dispatch only. N0 is aggregate-only; DEV-B and TEST are never model-scored.
