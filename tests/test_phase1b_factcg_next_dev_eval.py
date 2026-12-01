@@ -97,6 +97,7 @@ def test_dev_a_inference_scores_only_the_frozen_partition() -> None:
         manifest,
         model="deberta-nli",
         source_run_id="46191173647",
+        code_sha="b" * 40,
         verifier=verifier,
         sent_tokenize=lambda value: [value],
     )
@@ -104,6 +105,10 @@ def test_dev_a_inference_scores_only_the_frozen_partition() -> None:
     expected = {record_id for record_id, part in split.items() if part == "DEV-A"}
     assert {row["record_id"] for row in package["records"]} == expected
     assert package["record_count"] == len(expected)
+    assert package["document_count"] == len(expected)
+    assert package["model_id"] == "deberta-nli"
+    assert package["shard_id"] == "deberta-nli"
+    assert package["code_sha"] == "b" * 40
     assert package["split_mapping_sha256"] == split_sha
     assert len(verifier.seen) == len(expected)
     expected_docs = {row["doc"] for row in rows if row["record_id"] in expected}
