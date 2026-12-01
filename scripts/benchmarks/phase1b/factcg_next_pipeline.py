@@ -22,6 +22,7 @@ callable so that every component can be removed in an ablation:
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -65,6 +66,8 @@ def select_evidence(
         raise ValueError("top_k must be >= 1 and neighbors >= 0")
     if len(sentences) != len(relevance):
         raise ValueError("one relevance score per sentence is required")
+    if any(not math.isfinite(float(score)) for score in relevance):
+        raise ValueError("relevance scores must be finite")
     best = sorted(range(len(sentences)), key=lambda i: (-relevance[i], i))[:top_k]
     chosen: set[int] = set()
     for i in best:
@@ -79,8 +82,22 @@ def decide(
     support_threshold: float,
     contradiction_threshold: float,
 ) -> str:
-    if not 0 <= support <= 1 or (contradiction is not None and not 0 <= contradiction <= 1):
-        raise ValueError("support and contradiction must be probabilities")
+    if (
+        not math.isfinite(float(support))
+        or not 0 <= support <= 1
+        or (
+            contradiction is not None
+            and (not math.isfinite(float(contradiction)) or not 0 <= contradiction <= 1)
+        )
+    ):
+        raise ValueError("support and contradiction must be finite probabilities")
+    if (
+        not math.isfinite(float(support_threshold))
+        or not math.isfinite(float(contradiction_threshold))
+        or not 0 <= support_threshold <= 1
+        or not 0 <= contradiction_threshold <= 1
+    ):
+        raise ValueError("decision thresholds must be finite probabilities")
     if (
         contradiction is not None
         and contradiction >= contradiction_threshold
@@ -124,9 +141,23 @@ def verify_claim(
             evidence = " ".join(sentences[i] for i in chosen)
             used = max(used, len(chosen))
         support, contradiction = verify(evidence, part)
-        supports.append(support)
+        if (
+            isinstance(support, bool)
+            or not isinstance(support, (int, float))
+            or not math.isfinite(float(support))
+            or not 0 <= support <= 1
+        ):
+            raise ValueError("verifier support must be a finite probability")
+        if contradiction is not None and (
+            isinstance(contradiction, bool)
+            or not isinstance(contradiction, (int, float))
+            or not math.isfinite(float(contradiction))
+            or not 0 <= contradiction <= 1
+        ):
+            raise ValueError("verifier contradiction must be a finite probability or None")
+        supports.append(float(support))
         if contradiction is not None:
-            contradictions.append(contradiction)
+            contradictions.append(float(contradiction))
     support = min(supports)
     contradiction = max(contradictions) if contradictions else None
     return PipelineVerdict(
