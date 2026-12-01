@@ -438,9 +438,10 @@ def evaluate_protected_artifacts(
     ):
         raise ValueError("NLI model outputs disagree on the full DEV identity manifest")
     split, split_sha = split_dev_a_b(all_ids, all_cohorts)
-    if first.get("split_mapping_sha256") != split_sha or second.get(
-        "split_mapping_sha256"
-    ) != split_sha:
+    if (
+        first.get("split_mapping_sha256") != split_sha
+        or second.get("split_mapping_sha256") != split_sha
+    ):
         raise ValueError("NLI outputs do not match the frozen DEV-A/DEV-B partition")
 
     expected_dev_a = {record_id for record_id, part in split.items() if part == "DEV-A"}
@@ -465,8 +466,7 @@ def evaluate_protected_artifacts(
         if len(indexed) != len(rows) or set(indexed) != expected_dev_a:
             raise ValueError(f"{model} output must cover DEV-A exactly once and no DEV-B")
         if any(
-            indexed[record_id].get("cohort") != cohort_by_id[record_id]
-            for record_id in indexed
+            indexed[record_id].get("cohort") != cohort_by_id[record_id] for record_id in indexed
         ):
             raise ValueError(f"{model} output cohort does not match the DEV manifest")
         nli_rows[model] = indexed
@@ -474,22 +474,16 @@ def evaluate_protected_artifacts(
     baseline: dict[str, dict[str, float]] = {}
     for model in ("factcg", "minicheck"):
         selected = [
-            row
-            for row in cache["models"][model]["records"]
-            if row["record_id"] in expected_dev_a
+            row for row in cache["models"][model]["records"] if row["record_id"] in expected_dev_a
         ]
         if any(row["cohort"] != cohort_by_id[row["record_id"]] for row in selected):
             raise ValueError(f"baseline {model} cohort does not match the DEV manifest")
-        baseline[model] = {
-            row["record_id"]: float(row["score"]) for row in selected
-        }
+        baseline[model] = {row["record_id"]: float(row["score"]) for row in selected}
         if set(baseline[model]) != expected_dev_a:
             raise ValueError(f"baseline {model} cache does not cover DEV-A exactly")
 
     label_by_id = {
-        row["record_id"]: row
-        for row in labels["records"]
-        if row["record_id"] in expected_dev_a
+        row["record_id"]: row for row in labels["records"] if row["record_id"] in expected_dev_a
     }
     if set(label_by_id) != expected_dev_a:
         raise ValueError("gold-label cache does not cover DEV-A exactly")
@@ -583,9 +577,7 @@ def main() -> None:
     score_key = decode_key()
     gold_key = decode_key(os.environ.get("PHASE1B_GOLD_LABEL_ENCRYPTION_KEY"))
     envelopes = {
-        "deberta-nli": json.loads(
-            (args.nli_dir / "deberta-nli.json").read_text(encoding="utf-8")
-        ),
+        "deberta-nli": json.loads((args.nli_dir / "deberta-nli.json").read_text(encoding="utf-8")),
         "modernbert-nli": json.loads(
             (args.nli_dir / "modernbert-nli.json").read_text(encoding="utf-8")
         ),
