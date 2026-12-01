@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-
 from scripts.benchmarks.phase1b.factcg_v2_gate_compat import verify_gate_only_change
 
 
