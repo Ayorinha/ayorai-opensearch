@@ -547,10 +547,14 @@ def test_pipeline_rejects_invalid_decision_thresholds() -> None:
 
 def test_nli_label_mapping_rejects_duplicate_or_non_contiguous_indices() -> None:
     with pytest.raises(ValueError):
-        scorers.label_indices({0: "entailment", 1: "neutral", 2: "neutral", 3: "contradiction"})
+        scorers.label_indices(
+            {0: "entailment", 1: "neutral", 2: "neutral", 3: "contradiction"}
+        )
     with pytest.raises(ValueError):
         scorers.label_indices({1: "entailment", 2: "neutral", 3: "contradiction"})
-    assert scorers.label_indices({2: "contradiction", 0: "entailment", 1: "neutral"}) == {
+    assert scorers.label_indices(
+        {2: "contradiction", 0: "entailment", 1: "neutral"}
+    ) == {
         "entailment": 0,
         "neutral": 1,
         "contradiction": 2,
