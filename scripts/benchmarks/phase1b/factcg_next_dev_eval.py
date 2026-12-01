@@ -51,6 +51,8 @@ from scripts.benchmarks.phase1b.calibration import calibrate_by_cohort  # noqa: 
 from scripts.benchmarks.phase1b.calibration_v2 import crossfit_folds, split_dev_a_b  # noqa: E402
 from scripts.benchmarks.phase1b.calibration_v2.aggregate import COHORTS  # noqa: E402
 from scripts.benchmarks.phase1b.common import (  # noqa: E402
+    MANIFEST_SCHEMA_VERSION,
+    RECORD_ID_METHOD,
     atomic_write_bytes,
     canonical_json,
     sha256_bytes,
@@ -332,8 +334,12 @@ def evaluate_protected_artifacts(
     manifest_body = {key: value for key, value in manifest.items() if key != "manifest_sha256"}
     if manifest.get("manifest_sha256") != sha256_bytes(canonical_json(manifest_body)):
         raise ValueError("DEV manifest digest verification failed")
-    if manifest.get("split") != "dev":
-        raise ValueError("only DEV artifacts are accepted")
+    if (
+        manifest.get("split") != "dev"
+        or manifest.get("schema_version") != MANIFEST_SCHEMA_VERSION
+        or manifest.get("record_id_method") != RECORD_ID_METHOD
+    ):
+        raise ValueError("only current inference-only DEV artifacts are accepted")
 
     score_metadata = score_cache_envelope.get("metadata") or {}
     gold_metadata = gold_cache_envelope.get("metadata") or {}
