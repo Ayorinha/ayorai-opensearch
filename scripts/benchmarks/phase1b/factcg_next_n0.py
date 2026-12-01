@@ -144,9 +144,10 @@ def build_n0_report(
             "repo": DOCNLI_REPO,
             "revision": DOCNLI_REVISION,
             "snapshot_status": (
-                "reproducible public snapshot; the model card identifies DocNLI as training "
-                "data but does not disclose the exact training commit"
+                "reproducible public dataset snapshot; the model card identifies DocNLI as "
+                "training data but does not disclose the exact checkpoint training commit"
             ),
+            "model_training_snapshot_disclosed": False,
             "split": "train",
             "examples": training_examples,
             "unique_premises": unique_training_premises,
