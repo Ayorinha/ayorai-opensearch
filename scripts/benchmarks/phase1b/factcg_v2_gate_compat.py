@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import ast
 from pathlib import Path
-from typing import Any
 
 GATE_FUNCTIONS = {"preregistration_approved", "_require_approved_preregistration"}
 
