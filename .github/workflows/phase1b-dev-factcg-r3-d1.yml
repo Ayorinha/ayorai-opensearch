@@ -104,7 +104,6 @@ jobs:
             docs/benchmarks/PREREG-FACTCG-V2-INFERENCE.md \
             requirements-phase1b-protected.txt \
             scripts/benchmarks/phase1b/factcg_v2.py \
-            scripts/benchmarks/phase1b/factcg_v2_eval.py \
             scripts/benchmarks/phase1b/factcg_v2_confirm.py \
             scripts/benchmarks/phase1b/error_analysis.py \
             scripts/benchmarks/phase1b/calibration.py \
@@ -116,7 +115,13 @@ jobs:
             scripts/benchmarks/phase1b/protocols.py \
             scripts/benchmarks/phase1b/run_shard.py \
             .github/workflows/phase1b-dev-factcg-v2.yml
-          echo "V2_RUN_VERIFIED head_sha=${v2_sha}; evaluation code unchanged"
+          # The only permitted post-run change in the v2 evaluator is the hardened
+          # maintainer-approval gate; all scoring/evaluation AST must remain identical.
+          git show "${v2_sha}:scripts/benchmarks/phase1b/factcg_v2_eval.py" > /tmp/factcg-v2-eval-source.py
+          python scripts/benchmarks/phase1b/factcg_v2_gate_compat.py \
+            --source /tmp/factcg-v2-eval-source.py \
+            --current scripts/benchmarks/phase1b/factcg_v2_eval.py
+          echo "V2_RUN_VERIFIED head_sha=${v2_sha}; evaluation logic unchanged (gate-only exception verified)"
           echo "V2_SHA=${v2_sha}" >> "$GITHUB_ENV"
       # One artifact at a time, with waits on rate limits and digest checks.
       - name: Download the run's encrypted parts, gold labels, manifest and baseline scores
