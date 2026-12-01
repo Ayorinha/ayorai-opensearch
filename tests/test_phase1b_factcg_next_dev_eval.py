@@ -198,6 +198,174 @@ def test_n0_uses_only_dev_a_documents_and_publishes_aggregates() -> None:
 
 
 
+
+def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() -> None:
+    from scripts.benchmarks.phase1b.common import canonical_json, sha256_bytes
+    from scripts.benchmarks.phase1b.encrypt_artifact import encrypt_bytes
+    from scripts.benchmarks.phase1b.factcg_next_scorers import NLI_MODELS
+    from scripts.benchmarks.phase1b.score_cache import (
+        build_gold_label_cache,
+        build_score_cache,
+        encrypt_gold_label_cache,
+        encrypt_score_cache,
+    )
+
+    ids = []
+    cohorts = []
+    gold = {}
+    for cohort in COHORTS:
+        for index in range(60):
+            record_id = f"{cohort}-{index:04d}"
+            ids.append(record_id)
+            cohorts.append(cohort)
+            gold[record_id] = int(index % 3 != 0)
+    split, split_sha = split_dev_a_b(ids, cohorts)
+    dev_a = {record_id for record_id, part in split.items() if part == "DEV-A"}
+    dataset_revision = "immutable-dev-revision"
+    source_run_id = "46191173647"
+    workflow_run_id = "90001"
+    source_code_sha = "a" * 40
+    workflow_code_sha = "d" * 40
+    score_key = b"s" * 32
+    gold_key = b"g" * 32
+
+    manifest = {
+        "split": "dev",
+        "sample_count": len(ids),
+        "dataset_revision": dataset_revision,
+        "dataset_sha256": "c" * 64,
+        "code_sha": source_code_sha,
+    }
+    manifest["manifest_sha256"] = sha256_bytes(canonical_json(manifest))
+
+    score_rows = {
+        model: [
+            {
+                "record_id": record_id,
+                "cohort": cohort,
+                "score": (0.8 if gold[record_id] else 0.2)
+                if model == "factcg"
+                else (0.75 if gold[record_id] else 0.25),
+            }
+            for record_id, cohort in zip(ids, cohorts, strict=True)
+        ]
+        for model in ("factcg", "minicheck")
+    }
+    score_cache = build_score_cache(
+        score_rows,
+        protocols={},
+        manifest_sha256=manifest["manifest_sha256"],
+        source_run_id=source_run_id,
+        source_code_sha=source_code_sha,
+        calibration_v2=None,
+    )
+    score_envelope = encrypt_score_cache(
+        score_cache,
+        key=score_key,
+        dataset_revision=dataset_revision,
+        code_sha=source_code_sha,
+    )
+    gold_cache = build_gold_label_cache(
+        [
+            {
+                "record_id": record_id,
+                "cohort": cohort,
+                "gold": "SUPPORTED" if gold[record_id] else "NOT_SUPPORTED",
+            }
+            for record_id, cohort in zip(ids, cohorts, strict=True)
+        ],
+        manifest_sha256=manifest["manifest_sha256"],
+        source_run_id=source_run_id,
+    )
+    gold_envelope = encrypt_gold_label_cache(
+        gold_cache,
+        key=gold_key,
+        dataset_revision=dataset_revision,
+        code_sha=source_code_sha,
+    )
+
+    nli_envelopes = {}
+    for model, score_key_name in (
+        ("deberta-nli", "deberta_nli"),
+        ("modernbert-nli", "modernbert_nli"),
+    ):
+        private = {
+            "schema_version": "phase1b-factcg-next-nli-dev-a-v1",
+            "split": "dev",
+            "partition": "DEV-A only",
+            "model_id": model,
+            "shard_id": model,
+            "model_revision": NLI_MODELS[model]["revision"],
+            "dataset_revision": dataset_revision,
+            "dataset_sha256": manifest["dataset_sha256"],
+            "source_run_id": source_run_id,
+            "source_code_sha": source_code_sha,
+            "code_sha": workflow_code_sha,
+            "document_count": len(dev_a),
+            "dev_a_count": len(dev_a),
+            "split_mapping_sha256": split_sha,
+            "all_dev_ids": ids,
+            "all_dev_cohorts": cohorts,
+            "instance_level_output_published": False,
+            "records": [
+                {
+                    "record_id": record_id,
+                    "cohort": cohorts[ids.index(record_id)],
+                    "support": 0.85 if gold[record_id] else 0.15,
+                    "contradiction": 0.1,
+                    "windows": 1,
+                    "truncated_windows": 0,
+                    "claim_truncated": False,
+                }
+                for record_id in sorted(dev_a)
+            ],
+        }
+        metadata = {
+            "run_id": workflow_run_id,
+            "split": "dev",
+            "model_revision": NLI_MODELS[model]["revision"],
+            "shard_id": model,
+            "dataset_revision": dataset_revision,
+            "code_sha": workflow_code_sha,
+        }
+        nli_envelopes[model] = encrypt_bytes(
+            canonical_json(private), key=score_key, metadata=metadata
+        )
+
+    n0 = {
+        "schema_version": "phase1b-factcg-next-n0-docnli-overlap-v1",
+        "source_run_id": source_run_id,
+        "source_code_sha": source_code_sha,
+        "dataset_revision": dataset_revision,
+        "split_mapping_sha256": split_sha,
+        "partition": "DEV-A only",
+        "instance_level_output_published": False,
+        "overlap": {"n": 13, "min_shared": 1, "groups": {}},
+    }
+    n0["report_sha256"] = sha256_bytes(canonical_json(n0))
+    report = ev.evaluate_protected_artifacts(
+        manifest,
+        score_envelope,
+        gold_envelope,
+        nli_envelopes,
+        n0,
+        source_run_id=source_run_id,
+        workflow_run_id=workflow_run_id,
+        workflow_code_sha=workflow_code_sha,
+        score_key=score_key,
+        gold_key=gold_key,
+        replicates=100,
+    )
+    serialized = json.dumps(report, sort_keys=True)
+    assert report["dev_a_count"] == len(dev_a)
+    assert report["contamination_n0"]["split_mapping_sha256"] == split_sha
+    assert report["instance_level_output_published"] is False
+    assert "record_id" not in serialized
+    assert '"records"' not in serialized
+    assert '"gold"' not in serialized
+
+
+
 def test_holm_and_bootstrap_helpers_are_deterministic() -> None:
     result = ev.holm({"N8": 0.02, "N7": 0.01})
     assert result["N7"] == {"p": 0.01, "adjusted_p": 0.02, "rejected": True}
