@@ -380,16 +380,15 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
     flipped_rows = {
         model: [
             {
-                "record_id": record_id,
-                "cohort": cohort,
+                "record_id": row["record_id"],
+                "cohort": row["cohort"],
                 "score": (
                     1.0 - row["score"]
-                    if split[record_id] == "DEV-B"
+                    if split[row["record_id"]] == "DEV-B"
                     else row["score"]
                 ),
             }
             for row in score_rows[model]
-            for record_id, cohort in [(row["record_id"], row["cohort"])]
         ]
         for model in ("factcg", "minicheck")
     }
