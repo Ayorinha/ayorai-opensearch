@@ -441,6 +441,17 @@ def evaluate_protected_artifacts(
         rows = package.get("records")
         if not isinstance(rows, list):
             raise ValueError(f"NLI records are missing for {model}")
+        expected_fields = {
+            "record_id",
+            "cohort",
+            "support",
+            "contradiction",
+            "windows",
+            "truncated_windows",
+            "claim_truncated",
+        }
+        if any(not isinstance(row, dict) or set(row) != expected_fields for row in rows):
+            raise ValueError(f"{model} output contains unexpected NLI record fields")
         indexed = {row["record_id"]: row for row in rows}
         if len(indexed) != len(rows) or set(indexed) != expected_dev_a:
             raise ValueError(f"{model} output must cover DEV-A exactly once and no DEV-B")
@@ -485,13 +496,24 @@ def evaluate_protected_artifacts(
         for record_id in expected_dev_a
     }
 
-    from scripts.benchmarks.phase1b.factcg_next_n0 import DOCNLI_REPO, DOCNLI_REVISION
+    from scripts.benchmarks.phase1b.factcg_next_n0 import (
+        DOCNLI_REPO,
+        DOCNLI_REVISION,
+        DOCNLI_TRAIN_EXAMPLES,
+    )
 
     training_source = n0_report.get("training_source") or {}
     if (
         training_source.get("repo") != DOCNLI_REPO
         or training_source.get("revision") != DOCNLI_REVISION
         or training_source.get("split") != "train"
+        or training_source.get("examples") != DOCNLI_TRAIN_EXAMPLES
+        or not isinstance(training_source.get("unique_premises"), int)
+        or training_source.get("unique_premises", 0) <= 0
+        or not isinstance(training_source.get("premise_ngram_count"), int)
+        or training_source.get("premise_ngram_count", 0) <= 0
+        or not isinstance(training_source.get("files"), list)
+        or len(training_source["files"]) != 4
     ):
         raise ValueError("N0 report does not use the pinned DocNLI training snapshot")
     if (
