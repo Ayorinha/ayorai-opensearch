@@ -112,6 +112,14 @@ jobs:
           python scripts/benchmarks/phase1b/manifest_artifact.py decrypt             --input /tmp/phase1b-source-manifest/phase1b-manifest.json.aesgcm             --output /tmp/phase1b-manifest/phase1b-manifest.json             --run-id "$SOURCE_RUN_ID" --code-sha "$SOURCE_CODE_SHA"
           python scripts/benchmarks/phase1b/inference_artifact.py decrypt             --input /tmp/phase1b-source-inference/phase1b-dev-inference.jsonl.aesgcm             --output "$INFERENCE_DATA"             --manifest /tmp/phase1b-manifest/phase1b-manifest.json             --run-id "$SOURCE_RUN_ID" --code-sha "$SOURCE_CODE_SHA"
 
+      - name: Require approved N7/N8 preregistration before N0 or inference
+        run: |
+          python - <<'PY'
+          from scripts.benchmarks.phase1b.factcg_next_dev_eval import require_approved_preregistration
+          require_approved_preregistration()
+          print("N7_N8_PREREGISTRATION: APPROVED")
+          PY
+
       - name: Prepare the pinned NLTK runtime
         run: python scripts/benchmarks/phase1b/nltk_resources.py --data-dir "$NLTK_DATA_DIR"
 
