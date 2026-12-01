@@ -173,8 +173,12 @@ def main() -> None:
     prepare_nltk_runtime(load_nltk_pin(), args.nltk_data_dir)
     verifier = NliVerifier(args.model, pinned_tokenizer=True, per_claim_budget=True)
     package = score_dev_a(
-        rows, manifest, model=args.model, source_run_id=args.source_run_id,
-        verifier=verifier, sent_tokenize=sent_tokenize
+        rows,
+        manifest,
+        model=args.model,
+        source_run_id=args.source_run_id,
+        verifier=verifier,
+        sent_tokenize=sent_tokenize,
     )
     atomic_write_bytes(args.output, canonical_json(package) + b"\n")
     print(
