@@ -515,7 +515,9 @@ def evaluate_protected_artifacts(
         training_source.get("repo") != DOCNLI_REPO
         or training_source.get("revision") != DOCNLI_REVISION
         or training_source.get("split") != "train"
-        or "exact training commit" not in str(training_source.get("snapshot_status", "")).lower()
+        or training_source.get("model_training_snapshot_disclosed") is not False
+        or "does not disclose the exact checkpoint training commit"
+        not in str(training_source.get("snapshot_status", "")).lower()
         or training_source.get("examples") != DOCNLI_TRAIN_EXAMPLES
         or not isinstance(training_source.get("unique_premises"), int)
         or training_source.get("unique_premises", 0) <= 0
