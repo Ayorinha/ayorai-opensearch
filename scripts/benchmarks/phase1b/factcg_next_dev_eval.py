@@ -335,6 +335,26 @@ def evaluate_protected_artifacts(
     if manifest.get("split") != "dev":
         raise ValueError("only DEV artifacts are accepted")
 
+    score_metadata = score_cache_envelope.get("metadata") or {}
+    gold_metadata = gold_cache_envelope.get("metadata") or {}
+    if score_metadata != {
+        "run_id": source_run_id,
+        "split": "dev",
+        "model_revision": "multi-model-score-cache",
+        "shard_id": "dev-score-cache",
+        "dataset_revision": manifest["dataset_revision"],
+        "code_sha": manifest["code_sha"],
+    }:
+        raise ValueError("baseline score-cache envelope provenance mismatch")
+    if gold_metadata != {
+        "run_id": source_run_id,
+        "split": "dev",
+        "model_revision": "gold-labels",
+        "shard_id": "dev-gold-labels",
+        "dataset_revision": manifest["dataset_revision"],
+        "code_sha": manifest["code_sha"],
+    }:
+        raise ValueError("gold-label envelope provenance mismatch")
     cache = decrypt_score_cache(dict(score_cache_envelope), key=score_key)
     labels = decrypt_gold_label_cache(dict(gold_cache_envelope), key=gold_key)
     for name, payload in (("score cache", cache), ("gold-label cache", labels)):
@@ -346,7 +366,7 @@ def evaluate_protected_artifacts(
             raise ValueError(f"{name} does not match the pinned DEV source run and manifest")
     if cache.get("source_code_sha") != manifest.get("code_sha"):
         raise ValueError("baseline score cache source code SHA does not match the manifest")
-    if set(cache.get("models", {})) < {"factcg", "minicheck"}:
+    if not {"factcg", "minicheck"}.issubset(cache.get("models", {})):
         raise ValueError("baseline cache must contain FactCG and MiniCheck scores")
 
     model_packages: dict[str, dict[str, Any]] = {}
@@ -394,8 +414,15 @@ def evaluate_protected_artifacts(
     second = model_packages["modernbert-nli"]
     all_ids = list(first["all_dev_ids"])
     all_cohorts = list(first["all_dev_cohorts"])
+    manifest_ids = [
+        str(record_id)
+        for shard in manifest.get("shards", [])
+        for record_id in shard.get("record_ids", [])
+    ]
     if (
-        all_ids != list(second["all_dev_ids"])
+        set(all_ids) != set(manifest_ids)
+        or len(manifest_ids) != manifest.get("sample_count")
+        or all_ids != list(second["all_dev_ids"])
         or all_cohorts != list(second["all_dev_cohorts"])
         or len(all_ids) != manifest.get("sample_count")
         or len(set(all_ids)) != len(all_ids)
@@ -409,6 +436,7 @@ def evaluate_protected_artifacts(
 
     expected_dev_a = {record_id for record_id, part in split.items() if part == "DEV-A"}
     nli_rows: dict[str, dict[str, dict[str, Any]]] = {}
+    cohort_by_id = dict(zip(all_ids, all_cohorts, strict=True))
     for model, package in model_packages.items():
         rows = package.get("records")
         if not isinstance(rows, list):
@@ -416,6 +444,8 @@ def evaluate_protected_artifacts(
         indexed = {row["record_id"]: row for row in rows}
         if len(indexed) != len(rows) or set(indexed) != expected_dev_a:
             raise ValueError(f"{model} output must cover DEV-A exactly once and no DEV-B")
+        if any(indexed[record_id].get("cohort") != cohort_by_id[record_id] for record_id in indexed):
+            raise ValueError(f"{model} output cohort does not match the DEV manifest")
         nli_rows[model] = indexed
 
     baseline: dict[str, dict[str, float]] = {}
@@ -435,8 +465,6 @@ def evaluate_protected_artifacts(
     }
     if set(label_by_id) != expected_dev_a:
         raise ValueError("gold-label cache does not cover DEV-A exactly")
-    cohort_by_id = dict(zip(all_ids, all_cohorts, strict=True))
-
     records: dict[str, dict[str, Any]] = {}
     for record_id in sorted(expected_dev_a):
         cohort = cohort_by_id[record_id]
@@ -454,6 +482,15 @@ def evaluate_protected_artifacts(
         for record_id in expected_dev_a
     }
 
+    from scripts.benchmarks.phase1b.factcg_next_n0 import DOCNLI_REPO, DOCNLI_REVISION
+
+    training_source = n0_report.get("training_source") or {}
+    if (
+        training_source.get("repo") != DOCNLI_REPO
+        or training_source.get("revision") != DOCNLI_REVISION
+        or training_source.get("split") != "train"
+    ):
+        raise ValueError("N0 report does not use the pinned DocNLI training snapshot")
     if (
         n0_report.get("schema_version") != "phase1b-factcg-next-n0-docnli-overlap-v1"
         or n0_report.get("source_run_id") != source_run_id
