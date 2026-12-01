@@ -70,6 +70,7 @@ def test_dev_a_inference_scores_only_the_frozen_partition() -> None:
         "record_id_method": RECORD_ID_METHOD,
         "sample_count": len(rows),
         "dataset_revision": "test-revision",
+        "dataset_sha256": "c" * 64,
         "code_sha": "a" * 40,
         "shards": [{"shard_id": "dev-0000", "record_ids": ids}],
     }
@@ -165,12 +166,8 @@ def test_n0_uses_only_dev_a_documents_and_publishes_aggregates() -> None:
     }
     manifest["manifest_sha256"] = sha256_bytes(canonical_json(manifest))
     split, _ = split_dev_a_b(ids, cohorts)
-    dev_a_doc = next(
-        row["doc"] for row in ordered_rows if split[row["record_id"]] == "DEV-A"
-    )
-    dev_b_doc = next(
-        row["doc"] for row in ordered_rows if split[row["record_id"]] == "DEV-B"
-    )
+    dev_a_doc = next(row["doc"] for row in ordered_rows if split[row["record_id"]] == "DEV-A")
+    dev_b_doc = next(row["doc"] for row in ordered_rows if split[row["record_id"]] == "DEV-B")
 
     def run(training_doc):
         return build_n0_report(
@@ -194,8 +191,6 @@ def test_n0_uses_only_dev_a_documents_and_publishes_aggregates() -> None:
     assert "record_id" not in serialized
     assert dev_a_doc not in serialized
     assert positive["partition"] == "DEV-A only"
-
-
 
 
 def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() -> None:
@@ -317,6 +312,7 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
             "code_sha": workflow_code_sha,
             "document_count": len(dev_a),
             "dev_a_count": len(dev_a),
+            "record_count": len(dev_a),
             "split_mapping_sha256": split_sha,
             "all_dev_ids": ids,
             "all_dev_cohorts": cohorts,
@@ -364,10 +360,7 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
             "examples": DOCNLI_TRAIN_EXAMPLES,
             "unique_premises": 1,
             "premise_ngram_count": 1,
-            "files": [
-                {"name": f"train-{index}.parquet", "sha256": "b" * 64}
-                for index in range(4)
-            ],
+            "files": [{"name": f"train-{index}.parquet", "sha256": "b" * 64} for index in range(4)],
         },
         "instance_level_output_published": False,
         "overlap": {"n": 13, "min_shared": 1, "groups": {}},
@@ -459,8 +452,6 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
         replicates=100,
     )
     assert flipped_report["report_sha256"] == report["report_sha256"]
-
-
 
 def test_holm_and_bootstrap_helpers_are_deterministic() -> None:
     result = ev.holm({"N8": 0.02, "N7": 0.01})
