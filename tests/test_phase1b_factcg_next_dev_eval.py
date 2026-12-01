@@ -451,6 +451,7 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
     )
     assert flipped_report["report_sha256"] == report["report_sha256"]
 
+
 def test_holm_and_bootstrap_helpers_are_deterministic() -> None:
     result = ev.holm({"N8": 0.02, "N7": 0.01})
     assert result["N7"] == {"p": 0.01, "adjusted_p": 0.02, "rejected": True}
