@@ -318,6 +318,7 @@ def evaluate_protected_artifacts(
     workflow_code_sha: str,
     score_key: bytes,
     gold_key: bytes,
+    replicates: int = REPLICATES,
 ) -> dict[str, Any]:
     """Join DEV-A-only scores and labels in memory after the N0 screen has completed."""
     from scripts.benchmarks.phase1b.encrypt_artifact import decrypt_bytes
@@ -467,7 +468,7 @@ def evaluate_protected_artifacts(
     if n0_report.get("report_sha256") != sha256_bytes(canonical_json(n0_body)):
         raise ValueError("N0 contamination report digest verification failed")
 
-    report = evaluate(records, gold, all_ids, all_cohorts)
+    report = evaluate(records, gold, all_ids, all_cohorts, replicates=replicates)
     report["source_run_id"] = source_run_id
     report["source_manifest_sha256"] = manifest["manifest_sha256"]
     report["nli_provenance"] = provenance
