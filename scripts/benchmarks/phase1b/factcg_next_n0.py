@@ -11,8 +11,9 @@ from __future__ import annotations
 import argparse
 import json
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from scripts.benchmarks.phase1b.calibration_v2 import split_dev_a_b
 from scripts.benchmarks.phase1b.calibration_v2.aggregate import COHORTS
