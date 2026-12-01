@@ -352,9 +352,10 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
             "repo": DOCNLI_REPO,
             "revision": DOCNLI_REVISION,
             "snapshot_status": (
-                "reproducible public snapshot; the model card does not disclose the exact "
-                "training commit"
+                "reproducible public dataset snapshot; the model card identifies DocNLI as "
+                "training data but does not disclose the exact checkpoint training commit"
             ),
+            "model_training_snapshot_disclosed": False,
             "split": "train",
             "examples": DOCNLI_TRAIN_EXAMPLES,
             "unique_premises": 1,
