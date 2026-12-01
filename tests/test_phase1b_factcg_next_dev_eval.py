@@ -131,7 +131,6 @@ def test_dev_a_inference_scores_only_the_frozen_partition() -> None:
     assert package["instance_level_output_published"] is False
 
 
-
 def test_n0_uses_only_dev_a_documents_and_publishes_aggregates() -> None:
     from scripts.benchmarks.phase1b.common import (
         MANIFEST_SCHEMA_VERSION,
@@ -397,9 +396,7 @@ def test_protected_evaluator_validates_envelopes_and_publishes_aggregate_only() 
                 "record_id": row["record_id"],
                 "cohort": row["cohort"],
                 "score": (
-                    1.0 - row["score"]
-                    if split[row["record_id"]] == "DEV-B"
-                    else row["score"]
+                    1.0 - row["score"] if split[row["record_id"]] == "DEV-B" else row["score"]
                 ),
             }
             for row in score_rows[model]
