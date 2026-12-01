@@ -124,9 +124,7 @@ def build_n0_report(
     evaluation: dict[str, list[str]] = defaultdict(list)
     for record_id in ids:
         if split[record_id] == "DEV-A":
-            evaluation[str(indexed[record_id]["dataset"])].append(
-                str(indexed[record_id]["doc"])
-            )
+            evaluation[str(indexed[record_id]["dataset"])].append(str(indexed[record_id]["doc"]))
     report = overlap_report(
         evaluation,
         training_index,
@@ -199,9 +197,7 @@ def main() -> None:
     parquet_paths = sorted((dataset_dir / "data").glob("train-*.parquet"))
     if len(parquet_paths) != 4:
         raise ValueError("pinned DocNLI train split must contain exactly four Parquet shards")
-    training_index, examples, unique_premises, files = build_docnli_training_index(
-        parquet_paths
-    )
+    training_index, examples, unique_premises, files = build_docnli_training_index(parquet_paths)
     if examples != DOCNLI_TRAIN_EXAMPLES:
         raise ValueError(
             f"pinned DocNLI train split has {examples} rows; expected {DOCNLI_TRAIN_EXAMPLES}"
