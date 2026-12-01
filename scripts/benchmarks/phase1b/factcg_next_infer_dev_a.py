@@ -179,6 +179,19 @@ def main() -> None:
     rows = load_records(args.dataset_path)
     prepare_nltk_runtime(load_nltk_pin(), args.nltk_data_dir)
     verifier = NliVerifier(args.model, pinned_tokenizer=True, per_claim_budget=True)
+    smoke = verifier.score(
+        "A protected workflow performs a model loading smoke test.",
+        "The workflow checks that the model loads and returns probabilities.",
+        sent_tokenize,
+    )
+    if (
+        not math.isfinite(float(smoke.support))
+        or not 0.0 <= float(smoke.support) <= 1.0
+        or smoke.contradiction is None
+        or not math.isfinite(float(smoke.contradiction))
+        or not 0.0 <= float(smoke.contradiction) <= 1.0
+    ):
+        raise ValueError("NLI model smoke test returned invalid probabilities")
     package = score_dev_a(
         rows,
         manifest,
@@ -196,6 +209,7 @@ def main() -> None:
                 "partition": "DEV-A only",
                 "model": args.model,
                 "record_count": package["record_count"],
+                "synthetic_runtime_smoke_test": "passed",
                 "score_sha256": sha256_bytes(canonical_json(package)),
             },
             sort_keys=True,
