@@ -77,7 +77,7 @@ def test_refuses_a_weakened_or_removed_approval_gate() -> None:
         "def preregistration_approved(text):",
         "def approval_check(text):",
     )
-    with pytest.raises(ValueError, match="not the tested explicit-status gate"):
+    with pytest.raises(ValueError, match="legacy approval gate changed"):
         verify_gate_only_change(SOURCE, removed)
 
 
