@@ -144,10 +144,7 @@ def test_n0_uses_only_dev_a_documents_and_publishes_aggregates() -> None:
     rows = [
         {
             "record_id": f"{cohort}-{i:04d}",
-            "doc": (
-                f"Document text for cohort {cohort} record {i} with a fixed "
-                "longer sentence used for the overlap guard"
-            ),
+            "doc": f"doc {cohort} record {i} unique evidence",
             "claim": f"claim {cohort} {i}",
             "dataset": cohort,
         }
