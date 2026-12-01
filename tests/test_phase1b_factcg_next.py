@@ -538,6 +538,15 @@ def test_pipeline_rejects_non_finite_verifier_and_retrieval_scores() -> None:
         pipe.select_evidence(["a", "b"], [0.1, float("nan")], top_k=1, neighbors=0)
 
 
+def test_pipeline_rejects_boolean_and_non_numeric_scores() -> None:
+    with pytest.raises(ValueError, match="finite numbers"):
+        pipe.select_evidence(["a"], [True], top_k=1, neighbors=0)
+    with pytest.raises(ValueError, match="finite probabilities"):
+        pipe.decide(True, 0.1, support_threshold=0.5, contradiction_threshold=0.5)
+    with pytest.raises(ValueError, match="finite probabilities"):
+        pipe.decide(0.8, "0.1", support_threshold=0.5, contradiction_threshold=0.5)
+
+
 def test_pipeline_rejects_invalid_decision_thresholds() -> None:
     with pytest.raises(ValueError, match="decision thresholds"):
         pipe.decide(0.8, 0.1, support_threshold=float("nan"), contradiction_threshold=0.5)
