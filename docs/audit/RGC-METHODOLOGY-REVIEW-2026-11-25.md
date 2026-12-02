@@ -234,3 +234,50 @@ Esta atualização é uma revisão documental/estática. Não é revisão humana
 - Nenhum Judge, Golden, manifest, hash, corpus capturado, pré-registro ou protocolo foi alterado.
 - A atualização limita-se a este relatório, ao retrato de STATUS e à correção de um nome de teste na proposta não normativa. Nenhuma decisão científica foi criada ou aprovada.
 - A CI do novo head da PR #643 deve ser consultada no SHA final; os 21/21 anteriores não são evidência para esse novo head.
+
+
+## 10. Revalidação operacional e metodológica — 2026-12-01
+
+Esta seção é uma atualização documental/estática do estado observado no GitHub e dos documentos RGC em `main`. Não é revisão humana independente, validação científica, parecer jurídico, aprovação de emenda, decisão de congelamento ou autorização de execução.
+
+### 10.1 Estado GitHub confirmado
+
+- **`main`:** `caabaa0499e70571bc7c77481d6659a0d7f99ec2`, commit de 2026-12-01 10:35:38Z que integrou a PR [#668](https://github.com/Ayorinha/ayorai-opensearch/pull/668). A PR #664 também foi integrada em 2026-12-01; ambas pertencem à linha FactCG Research/FactCG Next, não ao protocolo RGC.
+- **Proteção:** o ruleset `Protecao-main-ATTRACTOR` (ID `24996139`) continua `active` no branch padrão, com PR obrigatória, bloqueio de deleção e non-fast-forward e política estrita para os seis contextos `test (3.11)`, `test (3.12)`, `test (3.13)`, `golden-regression`, `judge-regression` e `security`. Não há atores de bypass. A configuração registra zero aprovações obrigatórias, conforme a configuração deliberada do mantenedor único; isso não remove a exigência de PR.
+- **Checks de push no SHA da main:** CI [run 46628141975](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/46628141975), Security [run 46628141875](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/46628141875) e CodeQL [run 46628141823](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/46628141823) terminaram com `success`.
+- **PR #269:** continua fechada em 2026-10-19, sem merge, head `f161c14b1bf196dd111e176ac04907d6eaa7f1f3`. Seu head tem 20 check-runs: 19 `success`, 1 `skipped` (`rgc-design-simulation`), zero falhas; a conversa tem três comentários do mantenedor, nenhuma review submetida e nenhuma thread inline. O último comentário da #269 registra que ela foi substituída pela #272.
+- **Linhagem da revisão de outubro:** #272 foi fechada sem merge; [#273](https://github.com/Ayorinha/ayorai-opensearch/pull/273) foi integrada em 2026-10-20 no merge commit [`5719db48`](https://github.com/Ayorinha/ayorai-opensearch/commit/5719db48fc82c726671af7c9c7f7ef386d161edb), com 19 checks `success` e 1 `skipped` no head; [#275](https://github.com/Ayorinha/ayorai-opensearch/pull/275) foi integrada em 2026-10-20 no merge commit [`9610d24e`](https://github.com/Ayorinha/ayorai-opensearch/commit/9610d24e81fa9639462b610b8915ee5162a26d2a), também com 19 `success` e 1 `skipped` no head. A #275 restringiu `RULE_GAP` ao piloto. A #403 foi fechada sem merge; não é a linha atual.
+- **PR #643:** permanece aberta em Draft. Antes desta atualização documental, o head era `16f5e45d713da08b45d6a2322e3185f4558bd3bf`, com 21/21 check-runs `success`; havia seis comentários de conversa, zero reviews submetidas e zero threads inline. A base registrada era `194e1ef26a5d800949d527a18edb1b454b675bba`; a comparação com a main `caabaa0` indicava 10 commits à frente e 2 atrás, com `mergeable=true`. Os 21 checks pertencem ao head anterior e não são transferidos para os commits documentais desta atualização.
+- **PR #670:** criada como Draft para corrigir, em trilha separada, a invocação do N0 do estudo FactCG Next. Head inicial `b720adc77b39312d216a770ed0bbeea093a49201`; sem merge e sem nova execução do benchmark. A CI dessa PR deve ser lida no head exato.
+
+### 10.2 Falha operacional FactCG Next — separada do RGC
+
+A execução [Phase 1b DEV — FactCG Next N7/N8, run #46628170648](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/46628170648), disparada pelo mantenedor em `main`, terminou com `failure`. O job `evaluate` falhou no passo **N0 contamination check** antes da avaliação N7/N8. O log identifica:
+
+```
+ModuleNotFoundError: No module named 'scripts'
+File: scripts/benchmarks/phase1b/factcg_next_contamination.py, line 156
+from scripts.benchmarks.phase1b.common import ...
+```
+
+O workflow chamava o arquivo diretamente por caminho (`python scripts/benchmarks/phase1b/factcg_next_contamination.py`). Nesse modo, o diretório do script é o primeiro elemento de `sys.path`, e a raiz do repositório não fica garantida para resolver o pacote `scripts`. O passo seguinte de avaliação N7/N8 foi `skipped`; portanto, esse run **não produziu resultado nem métrica N7/N8** e não informa se houve ou não contaminação.
+
+A correção proposta na [PR #670](https://github.com/Ayorinha/ayorai-opensearch/pull/670) muda a chamada para `python -m scripts.benchmarks.phase1b.factcg_next_contamination` e fortalece o teste de contrato para rejeitar a invocação direta. A PR não altera a lógica de contaminação, os dados ou o pré-registro. Nenhum novo dispatch foi feito; qualquer nova execução depende de autorização explícita do mantenedor. Esta falha é da trilha FactCG Next, não do benchmark RGC PT-BR.
+
+### 10.3 Rechecagem documental RGC PT-BR
+
+- **Pré-registro:** blob `af2c16f2bc0c12583fa5ff50f4135ad5a8bbaa86`; continua **[PROPOSTO]**, contém a Emenda 11 (DEC-027 D4/D5) e não contém a Emenda 12.
+- **Protocolo:** blob `574c3f92c55c09e4cb93bbd93448b258898a5d7b`; termina na Emenda 10. A Emenda 11 ainda não foi inserida no protocolo, e a Emenda 12 não foi inserida em nenhum dos dois documentos normativos.
+- **Estatísticas:** blob `68c16530e68c1190645ac45f86a323ff657fd463`; descreve sign-flip por componente, RGC-PRNG-1, IC de acurácia por componente e IC de kappa por componente. A implementação está na linha `rgc-eval/0.14.0`; esta revalidação não executou o runner nem os testes.
+- **Decisões:** DEC-021, DEC-022, DEC-023 e DEC-027 continuam registradas como aprovadas. A redação proposta que define (K_{kappa}) como o número de componentes com ao menos um par elegível após excluir `RULE_GAP` continua sendo uma clarificação nova na proposta de Emenda 12; não foi encontrada como decisão aprovada separada. Ela permanece pendente de decisão explícita do mantenedor.
+- **Freeze:** `docs/eval/PROTOCOL-FREEZE.json` não existe em `main); o executor continua sem o artefato de congelamento exigido e falha fechado.
+- **Interpretação estatística:** D7 exige (K \ge 6) no inventário completo antes dos vereditos; H1 usa o sign-flip bilateral por componente e depende da hipótese de permutabilidade dentro dos componentes. O bootstrap de kappa exclui pares com `RULE_GAP` antes de formar os componentes elegíveis. A observação anterior sobre a variação do suporte de classes entre réplicas do IC de acurácia balanceada permanece uma ressalva interpretativa, não um novo gate ou mudança do estimador.
+- **Amostra e limites:** 300 casos permanece meta orientativa, não quota. O gate de completude do inventário D7 não pode ser provado apenas pelo validador; requer atestação humana de proveniência e completude.
+
+### 10.4 Gates humanos e salvaguardas
+
+Permanecem pendentes: Piloto 02 humano, privado e sem IA; segunda anotação por pessoa distinta; revisão e adjudicação humanas das divergências; revisão independente F-01; proveniência, vigência e retificações das fontes; atestação de completude D7; evidência de isolamento da partição oculta; decisão sobre a clarificação de (K_{kappa}); autorização específica para inserir as emendas nos documentos protegidos; e decisão separada de eventual congelamento.
+
+Nenhum caso RGC/Piloto 02 foi criado, aberto, rotulado ou executado nesta atualização. Nenhuma anotação humana, partição oculta ou fonte capturada foi acessada. Nenhum Judge, Golden, manifest, hash, pré-registro ou protocolo foi alterado. Nenhum teste local, runner RGC, Judge, ATTRACTOR ou workflow RGC foi executado. Não há resultado confirmatório RGC nem alegação de validação externa.
+
+**Estado desta atualização:** revisão documental/estática; PR #643 permanece Draft; protocolo RGC permanece **[PROPOSTO]**, sem congelamento e sem autorização de execução.
