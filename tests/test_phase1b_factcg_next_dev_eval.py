@@ -325,9 +325,7 @@ def test_n7_n8_workflow_contract() -> None:
     assert "factcg_next_shard.py" in shard_job and "--require-hashes" in shard_job
     assert text.count("require_approved_preregistration") == 2  # plan and evaluate
     evaluate = text.split("  evaluate:")[1]
-    n0_module_invocation = (
-        "python -m scripts.benchmarks.phase1b.factcg_next_contamination"
-    )
+    n0_module_invocation = "python -m scripts.benchmarks.phase1b.factcg_next_contamination"
     assert evaluate.index(n0_module_invocation) < evaluate.index(
         "PHASE1B_GOLD_LABEL_ENCRYPTION_KEY"
     )
