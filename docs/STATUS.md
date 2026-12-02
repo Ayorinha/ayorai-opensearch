@@ -16,7 +16,7 @@ Historical snapshots and the previous execution-cycle merge table are preserved 
 - **Linhagem RGC:** #269 fechada sem merge; #272 fechada sem merge; #273 integrada em `5719db48`; #275 integrada em `9610d24e`; #403 fechada sem merge. A revisão de outubro foi concluída na #273; a continuidade atual é a #643.
 - **RGC PT-BR:** runner `rgc-eval/0.14.0`; DEC-021/022/023/027 aprovadas e implementadas em código/testes sintéticos. O pré-registro continua `[PROPOSTO]` com Emenda 11 e sem Emenda 12; o protocolo termina na Emenda 10. A clarificação de (K_{kappa}) após exclusões `RULE_GAP` permanece proposta e depende de decisão explícita.
 - **Gates humanos:** Piloto 02 sem IA, segunda anotação independente, adjudicação, F-01, proveniência/vigência, completude D7 e isolamento da partição oculta permanecem pendentes. Não há resultado confirmatório RGC nem congelamento.
-- **Limites:** nenhum caso RGC/piloto foi criado, aberto, rotulado ou executado; nenhum rótulo humano, partição oculta ou corpus capturado foi acessado. Judge, Golden, manifests, hashes, pré-registro e protocolo não foram alterados. Nenhum workflow RGC foi executado. Checks verdes são evidência de engenharia, não validação científica ou externa.
+- **Limites:** nenhum caso RGC/piloto foi criado, aberto, rotulado ou executado; nenhum rótulo humano, partição oculta ou corpus capturado foi acessado. Judge, Golden, manifests, hashes, pré-registro e protocolo não foram alterados. Nenhum workflow de avaliação RGC foi disparado. A CI automática das PRs inclui testes sintéticos e regressões gerais, sem acessar casos reais do piloto. Checks verdes são evidência de engenharia, não validação científica ou externa.
 
 ## Atualização — 2026-11-28 (P4 concluída na engenharia)
 
