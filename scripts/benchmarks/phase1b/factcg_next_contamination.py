@@ -19,8 +19,15 @@ from __future__ import annotations
 
 import hashlib
 import re
+import sys
 from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
+
+# Run as a script (the N7/N8 workflow does), the repository root must be importable.
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 _WORD = re.compile(r"[^\W_]+", re.UNICODE)
 
@@ -151,7 +158,6 @@ def dev_a_documents(rows: Sequence[Mapping[str, Any]]) -> dict[str, list[str]]:
 def main() -> None:
     import argparse
     import json
-    from pathlib import Path
 
     from scripts.benchmarks.phase1b.common import atomic_write_bytes, canonical_json, load_records
 

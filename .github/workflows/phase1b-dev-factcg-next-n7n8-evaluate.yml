@@ -1,0 +1,234 @@
+name: Phase 1b DEV — FactCG Next N7/N8 evaluation of a completed run
+
+run-name: FactCG Next N7/N8 evaluation of run ${{ inputs.n7n8_run_id }}
+
+# Recovery path for phase1b-dev-factcg-next-n7n8.yml: run 46628170648 completed its plan
+# and all 31 DEV-A shards, but its evaluate job failed before computing anything (the N0
+# script could not import the repository package when run as a script; fixed in
+# factcg_next_contamination.py). This workflow runs the same N0 and evaluation steps on
+# that run's artifacts. The preregistration, the inference and evaluation code and the
+# N7/N8 workflow must be byte-identical to the run's commit; only the N0 script differs,
+# by the import fix. It evaluates a given run once. No inference, no TEST, no DEV-B.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Confirm the evaluation of an existing FactCG Next N7/N8 run
+        required: true
+        type: choice
+        options:
+          - factcg-next-n7-n8-evaluation
+        default: factcg-next-n7-n8-evaluation
+      n7n8_run_id:
+        description: Run ID of a phase1b-dev-factcg-next-n7n8.yml run whose plan and 31 shards succeeded
+        required: true
+        type: string
+      baseline_run_id:
+        description: Run ID of the full DEV run whose official FactCG and MiniCheck scores are joined
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: phase1b-factcg-next-n7n8-evaluate-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  INFERENCE_DATA: /tmp/phase1b-dev-inference.jsonl
+
+jobs:
+  evaluate:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirmation == 'factcg-next-n7-n8-evaluation' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    environment: international-benchmark-maintainer-approval
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install pinned dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install "pip==25.2"
+          python -m pip install --require-hashes --only-binary :all: --index-url https://pypi.org/simple -r requirements-phase1b-protected.txt
+      - name: Refuse to run without the approved N7/N8 preregistration
+        run: python -c "from scripts.benchmarks.phase1b.factcg_next_dev_eval import require_approved_preregistration as r; r()"
+      - name: Verify the N7/N8 and baseline runs and that the code is unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N7N8_RUN_ID: ${{ inputs.n7n8_run_id }}
+          BASELINE_RUN_ID: ${{ inputs.baseline_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$N7N8_RUN_ID" =~ ^[0-9]+$ ]] || { echo "n7n8_run_id must be numeric"; exit 1; }
+          [[ "$BASELINE_RUN_ID" =~ ^[0-9]+$ ]] || { echo "baseline_run_id must be numeric"; exit 1; }
+          gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/phase1b-dev-factcg-next-n7n8-evaluate.yml/runs?status=success&per_page=100" \
+            --jq '.workflow_runs[].display_title' > /tmp/previous-evaluations.txt
+          if grep -Fxq "FactCG Next N7/N8 evaluation of run ${N7N8_RUN_ID}" /tmp/previous-evaluations.txt; then
+            echo "run ${N7N8_RUN_ID} was already evaluated; it is evaluated once"; exit 1
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${N7N8_RUN_ID}" > /tmp/run.json
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${BASELINE_RUN_ID}" > /tmp/baseline-run.json
+          for attempt in 1 2 3 4; do
+            if gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${N7N8_RUN_ID}/jobs?per_page=50&filter=latest" \
+              --jq '.jobs[] | {name, conclusion}' > /tmp/jobs.jsonl; then break; fi
+            [[ "$attempt" == 4 ]] && { echo "could not list the jobs of run ${N7N8_RUN_ID}"; exit 1; }
+            sleep $((60 * attempt))
+          done
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${N7N8_RUN_ID}/artifacts?name=phase1b-factcg-next-n7-n8" \
+            --jq .total_count > /tmp/report-count
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          run = json.loads(Path("/tmp/run.json").read_text())
+          jobs = [json.loads(line) for line in Path("/tmp/jobs.jsonl").read_text().splitlines()]
+          assert run["path"] == ".github/workflows/phase1b-dev-factcg-next-n7n8.yml", run["path"]
+          assert run["head_branch"] == "main" and run["event"] == "workflow_dispatch"
+          assert run["status"] == "completed"
+          assert run["head_repository"]["full_name"] == run["repository"]["full_name"]
+          plan = [job for job in jobs if job["name"] == "plan"]
+          shards = [job for job in jobs if job["name"].startswith("shard")]
+          evaluate = [job for job in jobs if job["name"] == "evaluate"]
+          assert len(plan) == 1 and plan[0]["conclusion"] == "success"
+          assert len(shards) == 31 and all(job["conclusion"] == "success" for job in shards)
+          assert len(evaluate) == 1 and evaluate[0]["conclusion"] != "success"
+          assert Path("/tmp/report-count").read_text().strip() == "0"
+          baseline = json.loads(Path("/tmp/baseline-run.json").read_text())
+          assert baseline["path"] == ".github/workflows/phase1b-dev-full.yml", baseline["path"]
+          assert baseline["head_branch"] == "main" and baseline["event"] == "workflow_dispatch"
+          assert baseline["status"] == "completed" and baseline["conclusion"] == "success"
+          print(f"RUN_VERIFIED head_sha={run['head_sha']} shards={len(shards)}")
+          PY
+          run_sha=$(python -c 'import json; print(json.load(open("/tmp/run.json"))["head_sha"])')
+          [[ "$run_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "unexpected head SHA"; exit 1; }
+          git merge-base --is-ancestor "$run_sha" origin/main || { echo "the run commit is not on main"; exit 1; }
+          # Everything that produced or evaluates the scores is the run's code; only the
+          # N0 script (factcg_next_contamination.py) carries the import fix.
+          git diff --exit-code "$run_sha" HEAD -- \
+            docs/benchmarks/PREREG-FACTCG-NEXT-N7-N8-DEVA.md \
+            requirements-phase1b-protected.txt \
+            requirements-phase1b-inference.txt \
+            requirements-phase1b-torch-cpu.txt \
+            scripts/benchmarks/phase1b/factcg_next_shard.py \
+            scripts/benchmarks/phase1b/factcg_next_scorers.py \
+            scripts/benchmarks/phase1b/factcg_next_dev_eval.py \
+            scripts/benchmarks/phase1b/factcg_r3_dev.py \
+            scripts/benchmarks/phase1b/factcg_r3_stats.py \
+            scripts/benchmarks/phase1b/factcg_r3_aggregation.py \
+            scripts/benchmarks/phase1b/factcg_r3_calibration.py \
+            scripts/benchmarks/phase1b/factcg_v2_eval.py \
+            scripts/benchmarks/phase1b/error_analysis.py \
+            scripts/benchmarks/phase1b/calibration.py \
+            scripts/benchmarks/phase1b/calibration_v2 \
+            scripts/benchmarks/phase1b/common.py \
+            scripts/benchmarks/phase1b/encrypt_artifact.py \
+            scripts/benchmarks/phase1b/manifest_artifact.py \
+            scripts/benchmarks/phase1b/inference_artifact.py \
+            scripts/benchmarks/phase1b/score_cache.py \
+            scripts/benchmarks/phase1b/run_shard.py \
+            scripts/benchmarks/phase1b/protocols.py \
+            .github/workflows/phase1b-dev-factcg-next-n7n8.yml
+          echo "RUN_SHA=${run_sha}" >> "$GITHUB_ENV"
+      # One artifact at a time, with waits on rate limits and digest checks.
+      - name: Download the run's parts, gold labels, manifest, inference input and the baseline scores
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N7N8_RUN_ID: ${{ inputs.n7n8_run_id }}
+          BASELINE_RUN_ID: ${{ inputs.baseline_run_id }}
+        run: |
+          set -euo pipefail
+          python scripts/benchmarks/phase1b/run_artifacts.py --run-id "$N7N8_RUN_ID" \
+            --prefix phase1b-factcg-next-encrypted- --expect 31 --dest /tmp/phase1b-encrypted
+          python scripts/benchmarks/phase1b/run_artifacts.py --run-id "$N7N8_RUN_ID" \
+            --name phase1b-factcg-next-gold-label-cache --expect 1 --dest /tmp/phase1b-gold-labels
+          python scripts/benchmarks/phase1b/run_artifacts.py --run-id "$N7N8_RUN_ID" \
+            --name phase1b-factcg-next-manifest-encrypted --expect 1 --dest /tmp/phase1b-manifest
+          python scripts/benchmarks/phase1b/run_artifacts.py --run-id "$N7N8_RUN_ID" \
+            --name phase1b-factcg-next-inference-data-encrypted --expect 1 --dest /tmp/phase1b-input
+          python scripts/benchmarks/phase1b/run_artifacts.py --run-id "$BASELINE_RUN_ID" \
+            --name phase1b-dev-score-cache --expect 1 --dest /tmp/phase1b-baseline-cache
+          test "$(find /tmp/phase1b-encrypted -name '*.json' | wc -l)" -eq 31
+      - name: Decrypt the DEV manifest and the inference input of the run inside protected job
+        env:
+          PHASE1B_ARTIFACT_ENCRYPTION_KEY: ${{ secrets.PHASE1B_ARTIFACT_ENCRYPTION_KEY }}
+          RUN_ID: ${{ inputs.n7n8_run_id }}
+          CODE_SHA: ${{ env.RUN_SHA }}
+        run: |
+          set -euo pipefail
+          python scripts/benchmarks/phase1b/manifest_artifact.py decrypt \
+            --input /tmp/phase1b-manifest/phase1b-manifest.json.aesgcm \
+            --output /tmp/phase1b-manifest/phase1b-manifest.json \
+            --run-id "$RUN_ID" --code-sha "$CODE_SHA"
+          python scripts/benchmarks/phase1b/inference_artifact.py decrypt \
+            --input /tmp/phase1b-input/phase1b-dev-inference.jsonl.aesgcm --output "$INFERENCE_DATA" \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --run-id "$RUN_ID" --code-sha "$CODE_SHA"
+          rm -f /tmp/phase1b-manifest/phase1b-manifest.json.aesgcm /tmp/phase1b-input/*.aesgcm
+      # N0 runs before any gold label is decrypted.
+      - name: N0 contamination check (DocNLI train vs DEV-A documents, aggregate only)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/phase1b-output
+          python scripts/benchmarks/phase1b/factcg_next_contamination.py \
+            --dataset-path "$INFERENCE_DATA" --output /tmp/phase1b-output/n0-contamination.json
+          rm -f "$INFERENCE_DATA"
+      - name: Decrypt in protected job and evaluate N7 and N8 on DEV-A (aggregate only)
+        env:
+          N7N8_RUN_ID: ${{ inputs.n7n8_run_id }}
+          PHASE1B_ARTIFACT_ENCRYPTION_KEY: ${{ secrets.PHASE1B_ARTIFACT_ENCRYPTION_KEY }}
+          PHASE1B_GOLD_LABEL_ENCRYPTION_KEY: ${{ secrets.PHASE1B_GOLD_LABEL_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          trap 'rm -rf /tmp/phase1b-encrypted /tmp/phase1b-gold-labels /tmp/phase1b-baseline-cache /tmp/phase1b-manifest "$INFERENCE_DATA"' EXIT
+          python scripts/benchmarks/phase1b/factcg_next_dev_eval.py \
+            --encrypted-dir /tmp/phase1b-encrypted \
+            --gold-labels /tmp/phase1b-gold-labels/phase1b-dev-gold-label-cache.json \
+            --official-score-cache /tmp/phase1b-baseline-cache/phase1b-dev-score-cache.json \
+            --manifest /tmp/phase1b-manifest/phase1b-manifest.json \
+            --contamination-report /tmp/phase1b-output/n0-contamination.json \
+            --output /tmp/phase1b-output/phase1b-factcg-next-n7-n8.json
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(Path("/tmp/phase1b-output/phase1b-factcg-next-n7-n8.json").read_text())
+          serialized = json.dumps(report, sort_keys=True)
+          assert report["partition"] == "DEV-A cross-fitted"
+          assert report["provenance"]["packages"] == 31
+          assert report["instance_level_output_published"] is False
+          assert "record_id" not in serialized
+          assert "records" not in serialized
+          provenance = {
+              "schema_version": "phase1b-factcg-next-evaluation-provenance-v1",
+              "n7n8_run_id": os.environ["N7N8_RUN_ID"],
+              "n7n8_head_sha": os.environ["RUN_SHA"],
+              "evaluation_run_id": os.environ["GITHUB_RUN_ID"],
+              "evaluation_code_sha": os.environ["GITHUB_SHA"],
+              "report_sha256": report["report_sha256"],
+              "reason": "the run's own evaluate job failed before computing (N0 script import error)",
+          }
+          Path("/tmp/phase1b-output/PROVENANCE.json").write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n")
+          print(json.dumps(provenance, sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phase1b-factcg-next-n7-n8
+          path: |
+            /tmp/phase1b-output/phase1b-factcg-next-n7-n8.json
+            /tmp/phase1b-output/n0-contamination.json
+            /tmp/phase1b-output/PROVENANCE.json
+          if-no-files-found: error
+          retention-days: 90
+# No inference, no TEST split/job, no DEV-B, no dispatch from repository tooling, no automatic trigger.

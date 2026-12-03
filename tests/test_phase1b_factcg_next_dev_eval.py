@@ -331,3 +331,171 @@ def test_n7_n8_workflow_contract() -> None:
     assert "actions/download-artifact" not in evaluate  # sequential downloads only
     assert "split: test" not in text.lower() and "--split test" not in text.lower()
     assert "phase1b-factcg-v2-" not in text
+
+
+def test_evaluation_cli_end_to_end_on_encrypted_synthetic_inputs(tmp_path) -> None:
+    """Runs factcg_next_dev_eval.py as the workflow does (as a script, other cwd, real
+    encryption), so import, decryption and assembly errors surface before a protected run."""
+    import base64
+    import os
+    import subprocess
+    import sys
+
+    from scripts.benchmarks.phase1b.common import canonical_json, sha256_bytes
+    from scripts.benchmarks.phase1b.encrypt_artifact import encrypt_bytes
+    from scripts.benchmarks.phase1b.score_cache import (
+        build_gold_label_cache,
+        build_score_cache,
+        encrypt_gold_label_cache,
+        encrypt_score_cache,
+    )
+
+    score_key, gold_key = os.urandom(32), os.urandom(32)
+    # Large, balanced cohorts: a bootstrap resample with a single class makes BA undefined,
+    # which the evaluator refuses explicitly (it never averages NaN replicates silently).
+    packages, official, manifest, split = _assembly_inputs(per_cohort=150)
+    gold_rows = [
+        {
+            "record_id": item["record_id"],
+            "cohort": item["cohort"],
+            "gold": "SUPPORTED"
+            if int(item["record_id"].rsplit("-", 1)[1]) % 3
+            else "NOT_SUPPORTED",
+        }
+        for item in official["models"]["factcg"]["records"]
+    ]
+    enc_dir = tmp_path / "enc"
+    enc_dir.mkdir()
+    for package in packages:
+        meta = {
+            "run_id": "1",
+            "split": "dev",
+            "model_revision": "r",
+            "shard_id": package["shard_id"],
+            "dataset_revision": "d",
+            "code_sha": "c",
+        }
+        envelope = encrypt_bytes(json.dumps(package).encode(), key=score_key, metadata=meta)
+        (enc_dir / f"factcg-next-{package['shard_id']}.json").write_text(json.dumps(envelope))
+    rows_by_model = {m: official["models"][m]["records"] for m in ("factcg", "minicheck")}
+    cache = build_score_cache(
+        rows_by_model,
+        protocols={},
+        manifest_sha256="m",
+        source_run_id="9",
+        source_code_sha="c",
+        calibration_v2=None,
+    )
+    (tmp_path / "cache.json").write_text(
+        json.dumps(encrypt_score_cache(cache, key=score_key, dataset_revision="d", code_sha="c"))
+    )
+    gold = build_gold_label_cache(gold_rows, manifest_sha256="m", source_run_id="1")
+    (tmp_path / "gold.json").write_text(
+        json.dumps(encrypt_gold_label_cache(gold, key=gold_key, dataset_revision="d", code_sha="c"))
+    )
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    (tmp_path / "n0.json").write_text(json.dumps({"groups": {}}))
+    env = os.environ | {
+        "PHASE1B_ARTIFACT_ENCRYPTION_KEY": base64.b64encode(score_key).decode(),
+        "PHASE1B_GOLD_LABEL_ENCRYPTION_KEY": base64.b64encode(gold_key).decode(),
+    }
+    script = ROOT / "scripts/benchmarks/phase1b/factcg_next_dev_eval.py"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(script),
+            "--encrypted-dir",
+            str(enc_dir),
+            "--gold-labels",
+            str(tmp_path / "gold.json"),
+            "--official-score-cache",
+            str(tmp_path / "cache.json"),
+            "--manifest",
+            str(tmp_path / "manifest.json"),
+            "--contamination-report",
+            str(tmp_path / "n0.json"),
+            "--output",
+            str(tmp_path / "out" / "report.json"),
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    report = json.loads((tmp_path / "out" / "report.json").read_text())
+    assert report["provenance"]["packages"] == 2 and report["contamination_n0"] == {"groups": {}}
+    assert report["dev_a_count"] == sum(p == "DEV-A" for p in split.values())
+    body = {k: v for k, v in report.items() if k != "report_sha256"}
+    assert report["report_sha256"] == sha256_bytes(canonical_json(body))
+    serialized = json.dumps(report)
+    assert "record_id" not in serialized and "records" not in serialized
+
+
+@pytest.mark.parametrize(
+    "name", ["contamination", "dev_eval", "shard", "smoke", "pilot", "compare", "ablation"]
+)
+def test_factcg_next_scripts_run_as_scripts(name, tmp_path) -> None:
+    """Regression for the N0 failure: every FactCG Next CLI must import when executed as a
+    script from another directory (the workflows run them that way)."""
+    import subprocess
+    import sys
+
+    script = ROOT / f"scripts/benchmarks/phase1b/factcg_next_{name}.py"
+    code = (
+        "import runpy, sys; sys.argv=[sys.argv[0]]; "
+        f"g = runpy.run_path({str(script)!r}, run_name='not_main'); "
+        "assert 'main' in g"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr[-1500:]
+
+
+def _block(text: str, start: str, end: str) -> str:
+    return " ".join(text[text.index(start) : text.index(end, text.index(start))].split())
+
+
+def test_recovery_evaluation_runs_the_same_steps_on_the_completed_run() -> None:
+    original = (ROOT / ".github/workflows/phase1b-dev-factcg-next-n7n8.yml").read_text(
+        encoding="utf-8"
+    )
+    text = (ROOT / ".github/workflows/phase1b-dev-factcg-next-n7n8-evaluate.yml").read_text(
+        encoding="utf-8"
+    )
+    workflow = yaml.load(text, Loader=yaml.BaseLoader)
+    assert set(workflow["on"]) == {"workflow_dispatch"} and set(workflow["jobs"]) == {"evaluate"}
+    job = workflow["jobs"]["evaluate"]
+    assert job["environment"] == "international-benchmark-maintainer-approval"
+    assert "refs/heads/main" in job["if"]
+    for start, end in (
+        ("python scripts/benchmarks/phase1b/factcg_next_contamination.py", "rm -f"),
+        ("python scripts/benchmarks/phase1b/factcg_next_dev_eval.py", "python - <<'PY'"),
+    ):
+        assert _block(text, start, end) == _block(original, start, end)
+    assert workflow["run-name"] == "FactCG Next N7/N8 evaluation of run ${{ inputs.n7n8_run_id }}"
+    assert 'grep -Fxq "FactCG Next N7/N8 evaluation of run' in text  # evaluated once
+    assert "len(shards) == 31" in text and 'evaluate[0]["conclusion"] != "success"' in text
+    diff = text.split('git diff --exit-code "$run_sha" HEAD')[1].split("echo")[0]
+    for path in (
+        "factcg_next_shard.py",
+        "factcg_next_scorers.py",
+        "factcg_next_dev_eval.py",
+        "PREREG-FACTCG-NEXT-N7-N8-DEVA.md",
+        "phase1b-dev-factcg-next-n7n8.yml",
+    ):
+        assert path in diff
+    assert "factcg_next_contamination.py" not in diff  # the only file with the fix
+    assert "actions/download-artifact" not in text and "github.run_id" not in text
+    assert '--run-id "$N7N8_RUN_ID"' in text and "CODE_SHA: ${{ env.RUN_SHA }}" in text
+    evaluate = text.split("N0 contamination check")[1]
+    assert evaluate.index("factcg_next_contamination.py") < evaluate.index(
+        "PHASE1B_GOLD_LABEL_ENCRYPTION_KEY"
+    )
