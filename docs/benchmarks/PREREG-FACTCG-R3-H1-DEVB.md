@@ -1,6 +1,6 @@
 # Pré-registro — FactCG Research 3.0, estudo H1: C10 contra C0 no DEV-B
 
-**Estado:** PROPOSTA — aguarda decisão do mantenedor. Nada deste estudo foi executado.
+**Estado:** APROVADO pelo mantenedor em 2026-12-03.
 
 Linha experimental FactCG Research 3.0 (`docs/benchmarks/research3/FACTCG-RESEARCH-3.0.md`).
 Não altera o FactCG oficial, seus limiares, o pré-registro do FactCG v2

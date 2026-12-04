@@ -288,15 +288,18 @@ def test_h1_pins_the_recorded_dev_a_report() -> None:
 
 def test_h1_refuses_without_maintainer_approval(tmp_path) -> None:
     text = PREREG.read_text(encoding="utf-8")
-    assert "**Estado:** PROPOSTA" in text
-    # Strict: the document quotes the approval line in its instructions, which a
-    # substring check would have accepted while the status is still PROPOSTA.
+    assert text.splitlines()[2].startswith("**Estado:** APROVADO pelo mantenedor em 2026-12-03")
+    factcg_r3_confirm.require_approved_preregistration()  # approved on 2026-12-03
+    # Strict: a document still in PROPOSTA that quotes the approval line in its
+    # instructions must be refused (a substring check would have accepted it).
+    proposed = tmp_path / factcg_r3_confirm.PREREGISTRATION
+    proposed.parent.mkdir(parents=True)
+    proposed.write_text(
+        "**Estado:** PROPOSTA\n\nTroque por `**Estado:** APROVADO pelo mantenedor em X`.\n",
+        encoding="utf-8",
+    )
     with pytest.raises(SystemExit, match="not approved"):
-        factcg_r3_confirm.require_approved_preregistration()
-    approved = tmp_path / factcg_r3_confirm.PREREGISTRATION
-    approved.parent.mkdir(parents=True)
-    approved.write_text("**Estado:** APROVADO pelo mantenedor em 2026-12-01.\n", encoding="utf-8")
-    factcg_r3_confirm.require_approved_preregistration(tmp_path)
+        factcg_r3_confirm.require_approved_preregistration(tmp_path)
 
 
 def test_preregistration_fixes_the_decision_before_dev_b() -> None:
@@ -347,6 +350,7 @@ def test_preregistration_gate_reads_the_status_line_only() -> None:
     assert preregistration_approved(approved) is True
     assert preregistration_approved(quoted_first) is False  # only a line that starts with it counts
     assert preregistration_approved("no status line") is False
-    # H1 is still a proposal; N7/N8 was approved by the maintainer on 2026-12-01.
-    h1 = (ROOT / "docs/benchmarks/PREREG-FACTCG-R3-H1-DEVB.md").read_text(encoding="utf-8")
-    assert preregistration_approved(h1) is False
+    # Both studies are approved: N7/N8 on 2026-12-01, H1 on 2026-12-03.
+    for doc in ("PREREG-FACTCG-R3-H1-DEVB.md", "PREREG-FACTCG-NEXT-N7-N8-DEVA.md"):
+        text = (ROOT / "docs/benchmarks" / doc).read_text(encoding="utf-8")
+        assert preregistration_approved(text) is True
