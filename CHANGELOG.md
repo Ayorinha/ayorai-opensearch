@@ -4,7 +4,7 @@ All notable changes to AYORAI ATTRACTOR are documented here.
 
 ## [Unreleased]
 
-Preparação da próxima versão de produto. Nenhuma tag, release ou DOI foi criado. Não traz resultado confirmatório de acurácia; o protocolo RGC permanece não congelado.
+Preparação da próxima versão de produto. Nenhuma tag, release ou DOI foi criado. Traz uma única avaliação confirmatória no TEST do LLM-AggreFact, com resultado negativo para a leitura C10 do FactCG (ver "Benchmark LLM-AggreFact"); nenhum resultado RGC, e o protocolo RGC permanece não congelado.
 
 ### API
 - Correção (stance, `/v1/check`, detector v16, AP1): quando o trecho traz um valor por ano em orações separadas ("40 milhões em 2023 e 55 milhões em 2024"), o valor do ano afirmado passa a ficar ligado ao sujeito e ao atributo da frase; a afirmação de 40 milhões em 2024 é refutada (na v15, abstenção). Golden v0, v0.1 e smoke-v0 inalterados.
@@ -102,6 +102,12 @@ Preparação da próxima versão de produto. Nenhuma tag, release ou DOI foi cri
 - Dependabot sem os pins históricos do benchmark e sem novas linhas de Python na imagem (#567); `actions/download-artifact` 8.0.2 (#520); ruff 0.17.5 (#569).
 - Documentação da integridade da auditoria e dos controles de admissão (#574) e guia de limite de requisições compartilhado entre réplicas (`docs/security/EDGE-RATE-LIMIT.md`).
 
+### Benchmark LLM-AggreFact (FactCG)
+- FactCG Research 3.0, H1 (run 47255554852): teste confirmatório único no DEV-B da leitura C10 (janelas de 1.000 palavras) contra o C0 (protocolo oficial, 550 palavras), com limiares ajustados só no DEV-A. A C10 foi confirmada no DEV-B: BA macro 75,58 → 76,55, ganho de +0,97 (IC95 +0,19 a +1,77).
+- Avaliação única no TEST oficial (run 47268204947, `phase1b-test-factcg-c10.yml`, pré-registro `docs/benchmarks/PREREG-FACTCG-C10-TEST.md`, 29.320 linhas). A C10 **não foi confirmada**: com limiar por dataset, C0 76,82 e C10 76,55 (−0,26; IC95 −0,97 a +0,43), e o AggreFact-CNN caiu 3,9 pontos; com limiar fixo 0,5, C0 75,62 e C10 75,08. O C0 com limiar 0,5 reproduz a linha publicada do FactCG no ranking em todos os 11 datasets (diferença máxima de 0,08 ponto). Saem só agregados; nenhum texto, rótulo ou escore por caso é publicado.
+- ADR-014 (`docs/adr/ADR-014-factcg-c10-reading.md`): a C10 é rejeitada e o C0 continua como baseline oficial. Código, workflows, artefatos e hashes das execuções foram preservados.
+- Etapa 1 (treino de um modelo de 0,4B): pré-registro do T0 em proposta e verificação de licenças dos dados de treino (PR #681, em rascunho: `docs/benchmarks/PREREG-ETAPA1-T0.md` e `docs/benchmarks/ETAPA1-LICENCAS-DADOS.md`). Nenhum dado baixado, nenhuma GPU contratada, nenhum treino executado.
+
 ### RGC e avaliação (sem resultado)
 - Phase 1b DEV (P3/A1, DEC-034, opção A): a primeira execução protegida minimal encontrou no DEV fixado 46 identidades repetidas (50 linhas extras), 5 delas com rótulos divergentes, e parou antes de cifrar ou inferir. Agora cópias com o mesmo rótulo contam uma vez, e identidades com rótulos divergentes são excluídas: o pipeline nunca escolhe um rótulo gold. A mesma regra vale para o manifesto, a preparação dos artefatos e o mapa de documentos. O manifesto passa a `phase1b-dev-manifest-v3` e registra só as contagens da resolução. Manifestos v2 não são reaproveitáveis.
 - Texto superado por retificação não é evidência (Emenda 4, DEC-011 opção A): o corpus pode declarar `superseded_spans` por documento, validados com falha fechada, e o runner `rgc-eval/0.14.0` retira da adjudicação os trechos que os tocam, listando-os em `excluded_superseded_passages`. O teste de propriedade que era `xfail` passa a ser normal; o Judge não muda; o corpus atual não declara o campo.
@@ -132,6 +138,7 @@ Preparação da próxima versão de produto. Nenhuma tag, release ou DOI foi cri
 
 ### Limites
 - Nenhum resultado de RGC existe ou foi produzido. Nenhum benchmark em português validado; nenhuma certificação.
+- O resultado no TEST do LLM-AggreFact mede o FactCG, um modelo de terceiros. Não é entrada do AYORAI no ranking nem submissão aos mantenedores do ranking.
 - A troca do detector para a v11 (#571) muda a referência do Golden v0.1 e depende de aprovação explícita do mantenedor; não faz parte desta lista.
 - Os limitadores de taxa da aplicação são locais ao processo. Com mais de um worker ou réplica, é preciso impor um limite agregado no gateway.
 
