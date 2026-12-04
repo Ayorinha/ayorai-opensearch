@@ -18,8 +18,11 @@ dependencies = [
   "uvicorn[standard]>=0.34,<1",
   "rfc8785==0.1.4",
   # Reached at runtime through fastapi; the floor excludes releases with known
-  # vulnerabilities (pip-audit, PyPI and OSV, 2026-11-15).
-  "opentelemetry-api>=1.45.2,<2",
+  # vulnerabilities (pip-audit, PyPI and OSV, 2026-11-15). The ceiling excludes
+  # 1.46.0 (2026-12-04): FastAPI 0.150 to 0.165.1 call `_logs.get_logger` with a
+  # signature that release no longer accepts, and every request fails with
+  # TypeError. Lift it once a FastAPI release supports it.
+  "opentelemetry-api>=1.45.2,<1.46",
   # Ed25519 signatures of the verification-log checkpoints (ADR-010 phase 2):
   # maintained library, no home-grown cryptography. Apache-2.0/BSD (PyCA).
   "cryptography>=50,<51",
@@ -36,7 +39,7 @@ documents = [
   "pypdf>=6.21.4,<8",
 ]
 telemetry = [
-  "opentelemetry-api>=1.45.2,<2",
+  "opentelemetry-api>=1.45.2,<1.46",
 ]
 dev = [
   "pytest>=9.0.3,<10",
