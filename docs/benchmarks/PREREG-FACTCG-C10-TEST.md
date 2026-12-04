@@ -1,6 +1,6 @@
 # Pré-registro — avaliação congelada da C10 no TEST oficial do LLM-AggreFact
 
-**Estado:** PROPOSTA, aguardando aprovação do mantenedor.
+**Estado:** APROVADO pelo mantenedor em 2026-12-04.
 
 Autorização de origem: mensagem do mantenedor de 2026-12-04 ("Validação no TEST oficial —
 autorizada"), condicionada a seguir o protocolo, congelar código, parâmetros, limiares e
