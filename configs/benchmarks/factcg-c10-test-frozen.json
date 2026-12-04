@@ -1,0 +1,47 @@
+{
+  "study": "FactCG C10 on the official LLM-AggreFact TEST (docs/benchmarks/PREREG-FACTCG-C10-TEST.md)",
+  "source": {
+    "workflow": ".github/workflows/phase1b-dev-factcg-r3-h1.yml",
+    "run_id": "47255554852",
+    "artifact": "phase1b-factcg-r3-h1",
+    "report_sha256": "a3d4ebea7e6bb7830b952bc4fb67f2f84b2cd44e134d77eaf4f8c2ba33585834",
+    "frozen_parameters_sha256": "53009195d29dc36c456ece6dc397021b8596306d0f6a17c87c14a759b2388df6",
+    "fitted_on": "DEV-A only (Calibration V2 Layer 1 rule); validated once on DEV-B by H1 (confirmed)"
+  },
+  "comparison": "score > threshold means SUPPORTED",
+  "candidates": {
+    "C0": {
+      "rule": "official windows (550 words), max",
+      "thresholds": {
+        "AggreFact-CNN": 0.81,
+        "AggreFact-XSum": 0.36,
+        "ClaimVerify": 0.55,
+        "ExpertQA": 0.24,
+        "FactCheck-GPT": 0.09,
+        "Lfqa": 0.66,
+        "RAGTruth": 0.65,
+        "Reveal": 0.39,
+        "TofuEval-MediaS": 0.42,
+        "TofuEval-MeetB": 0.49,
+        "Wice": 0.19
+      }
+    },
+    "C10": {
+      "rule": "1,000-word windows, max",
+      "thresholds": {
+        "AggreFact-CNN": 0.84,
+        "AggreFact-XSum": 0.25,
+        "ClaimVerify": 0.83,
+        "ExpertQA": 0.24,
+        "FactCheck-GPT": 0.09,
+        "Lfqa": 0.66,
+        "RAGTruth": 0.66,
+        "Reveal": 0.39,
+        "TofuEval-MediaS": 0.62,
+        "TofuEval-MeetB": 0.44,
+        "Wice": 0.21
+      }
+    }
+  },
+  "fixed_threshold_condition": 0.5
+}
