@@ -6,6 +6,21 @@ This file is the single source of current project status. Historical documents d
 
 Historical snapshots and the previous execution-cycle merge table are preserved in [docs/history/STATUS-SNAPSHOTS.md](history/STATUS-SNAPSHOTS.md).
 
+## Atualização — 2026-12-04 (FactCG: avaliação única no TEST)
+
+- **Pesquisa FactCG concluída:** H1 no DEV-B (run 47255554852) e avaliação única no TEST oficial (run 47268204947), ambas pré-registradas.
+  - A leitura C10 foi confirmada no DEV-B, mas **não no TEST**.
+  - Ela foi rejeitada pela ADR-014 ([adr/ADR-014-factcg-c10-reading.md](adr/ADR-014-factcg-c10-reading.md)).
+  - O C0 (protocolo oficial do FactCG) continua como baseline oficial.
+- **TEST, BA macro:**
+  - limiar 0,5: C0 75,62, C10 75,08;
+  - limiar por dataset ajustado no DEV-A: C0 76,82, C10 76,55.
+  - O C0 com limiar 0,5 reproduz a linha publicada do FactCG no ranking (75,6), dataset por dataset.
+- **TEST como recurso:** foi lido uma vez para o FactCG. Uma nova leitura exige outro modelo e outro pré-registro.
+- **Etapa 1 (modelo próprio de 0,4B):** pré-registro do T0 e verificação de licenças em proposta (PR #681).
+  - Riscos de licença: ANLI não comercial e dados sintéticos gerados por GPT-4.
+  - **Pendências do mantenedor:** local e teto de custo de GPU, aprovação do pré-registro, e registro da DEC-035 (C10 rejeitada) em `DECISIONS-APPROVED.md`.
+
 ## Atualização — 2026-11-28 (P4 concluída na engenharia)
 
 - **Integradas:** #651, #645, #653 e #652 (`main` @ `02a20a86`), com CI verde no HEAD final de cada uma.

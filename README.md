@@ -87,6 +87,50 @@ A v0.8.0 não apresenta resultado confirmatório novo de acurácia. O repositór
 
 O repositório reúne implementação de verificação, contrato do Judge 2.0, testes de regressão e avaliações documentadas. Há resultados históricos documentados para Golden v0 e Golden v0.1, conjuntos sintéticos de desenvolvimento com corpus em inglês e consultas e afirmações majoritariamente em português. Os resultados devem ser interpretados sempre dentro da partição, protocolo e revisão de código indicados no relatório correspondente.
 
+### Avaliação única no TEST oficial do LLM-AggreFact — FactCG (4 dez. 2026)
+
+**Natureza:**
+- avaliação confirmatória única, pré-registrada e aprovada pelo mantenedor
+  ([pré-registro](docs/benchmarks/PREREG-FACTCG-C10-TEST.md));
+- código, limiares e configuração congelados antes da execução, com limiares ajustados só
+  no DEV-A;
+- run `47268204947`;
+- 29.320 linhas do TEST oficial (revisão `981dfd0b`).
+
+**O que se comparou:** a leitura C10 (janelas de 1.000 palavras) e o C0, protocolo oficial
+do FactCG-DeBERTa-v3-Large. O modelo é de terceiros (MIT) e foi usado sem alterar os pesos.
+
+| Condição | C0 (FactCG oficial) | C10 | C10 − C0 (IC95) |
+|---|---|---|---|
+| Limiar fixo 0,5 (a condição do ranking) | **75,62%** | 75,08% | −0,54 (−1,30 a +0,20) |
+| Limiar por dataset ajustado no DEV-A (primária do pré-registro) | **76,82%** | 76,55% | −0,26 (−0,97 a +0,43) |
+
+**Resultado:**
+- **A C10 não foi confirmada e foi rejeitada** ([ADR-014](docs/adr/ADR-014-factcg-c10-reading.md)).
+- O C0 continua como baseline oficial.
+- O ganho visto no DEV-B (+0,97) não se repetiu no TEST.
+
+**Reprodução:** com limiar 0,5, o C0 medido aqui coincide com a linha publicada do
+FactCG-DeBERTa-L em todos os 11 datasets (diferença máxima de 0,08 ponto). O pipeline de
+avaliação do AYORAI reproduz o número público.
+
+**Posição no ranking**, no snapshot arquivado em
+[2026-11-07](docs/benchmarks/snapshots/LLM-AGGREFACT-LEADERBOARD-2026-11-07.md), com as
+condições declaradas:
+
+| Medição | BA macro | Posição na tabela (19 linhas) | Comparável ao ranking? |
+|---|---|---|---|
+| C0, limiar 0,5 | 75,62 | 14ª, empatado com FactCG-DeBERTa-L e Qwen2.5-72B (75,6) | Sim. É o mesmo modelo da linha publicada, remedido. |
+| C10, limiar 0,5 | 75,08 | 16ª, entre Qwen2.5-72B (75,6) e MiniCheck-Flan-T5-L (75,0) | Sim, como variante de leitura |
+| C0, limiar por dataset | 76,82 | Estaria em 9ª, entre Claude-3.5 Sonnet (77,2) e Clef Flash (76,6) | **Não.** Usa limiares ajustados por dataset, informação que a linha publicada não usa. |
+
+**Como interpretar:**
+- Nenhuma dessas medições é uma entrada nova do AYORAI no ranking. O modelo é o FactCG
+  publicado, de outros autores, e nada foi submetido aos mantenedores do ranking.
+- **Entre os modelos de até 1B da tabela,** o FactCG-DeBERTa-L (0,4B) continua o melhor.
+- **Um modelo próprio do AYORAI** exige treino; é a Etapa 1, ainda em pré-registro e sem
+  treino executado.
+
 ### Histórico de avaliação — Calibration V2 (DEV, v0.7.0; 7 nov. 2026)
 
 A primeira execução completa da avaliação Calibration V2 no conjunto **LLM-AggreFact (30.420 exemplos, 11 coortes)** foi concluída e documentada. O experimento foi dividido entre **DEV-A** (seleção e métricas probabilísticas cross-fitted) e **DEV-B** (análise LTT), com três modelos avaliados: FactCG, MiniCheck e mDeBERTa.

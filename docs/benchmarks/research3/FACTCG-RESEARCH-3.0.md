@@ -291,3 +291,23 @@ contradição, confiança e decisão. Os módulos `factcg_r3_aggregation` e
    - Com o DEV-B usado pelo H1, será preciso uma nova partição de seleção ou um conjunto
      novo, a definir antes de qualquer número.
    - O TEST continua reservado ao protocolo que o governa.
+
+## 11. Desfecho (adendo de 2026-12-04)
+
+Este adendo não altera as seções anteriores; registra o que aconteceu depois delas.
+
+- **D1** (run 47222522959, DEV-A, exploratório): nenhuma das outras regras de agregação de
+  janelas superou a C10.
+- **H1** (run 47255554852, DEV-B, confirmatório):
+  - a C10 foi confirmada pela regra pré-registrada;
+  - BA macro 75,58 → 76,55, com IC95 do ganho de +0,19 a +1,77.
+- **TEST** (run 47268204947, leitura única, `PREREG-FACTCG-C10-TEST.md`): a C10 **não** foi
+  confirmada.
+  - Com limiar por dataset: C0 76,82 e C10 76,55 (−0,26; IC95 −0,97 a +0,43); o
+    AggreFact-CNN caiu 3,9 pontos.
+  - Com limiar 0,5: C0 75,62 e C10 75,08.
+- **Decisão:** ADR-014. A C10 é rejeitada e o C0 continua como baseline oficial.
+- **Lição (INFERÊNCIA):** o ganho da melhor candidata, escolhida no DEV-A e confirmada uma
+  vez no DEV-B, não se repetiu no TEST. As próximas melhorias devem vir do modelo (Etapa 1),
+  não da forma de leitura. O item 4 da seção 10 (R3-E2 e R3-E4) fica sem prioridade.
+
