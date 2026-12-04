@@ -13,8 +13,9 @@ registrados. Não troca o modelo oficial: a adoção da C10 é objeto de ADR pr�
 
 - A C10 (janelas de 1.000 palavras, máximo entre janelas) foi selecionada no DEV-A
   (exploratório, FactCG v2) e confirmada uma única vez no DEV-B (H1, run `47255554852`,
-  relatório com SHA-256 `a3d4ebea7e6bb7830b952bc4fb67f2f84b2cd44e134d77eaf4f8c2ba33585834`):
-  ganho de BA macro de +0,97 ponto, limite inferior unilateral de 95% de +0,31 ponto.
+  relatório com SHA-256 `a3d4ebea7e6bb7830b952bc4fb67f2f84b2cd44e134d77eaf4f8c2ba33585834`),
+  pela regra pré-registrada. Os números do H1 estão no relatório entregue ao mantenedor e
+  não são publicados por este documento.
 - Esta é a **primeira e única** leitura do TEST por qualquer variante FactCG neste
   repositório. A única leitura anterior do TEST foi o baseline de regras de 2026-11-06
   (run `42276765499`), que não envolve o FactCG.
