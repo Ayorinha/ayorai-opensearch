@@ -55,7 +55,7 @@ Pela decisão do mantenedor registrada na DEC-022, opção A, aprovada em 2026-1
 
 ## Clarificação a confirmar
 
-A definição de K no item 1 da Emenda 12 não estava escrita na DEC-022. Ela foi pedida na revisão da #600 e corresponde ao que o código já faz: `rgc_components.py` agrupa só os casos elegíveis antes de sortear os componentes. O teste `test_component_whose_pairs_are_all_rule_gap_is_not_resampled` fixa esse comportamento. Por ser uma redação nova, ela depende da aprovação do mantenedor junto com a inserção da emenda.
+A definição de K no item 1 da Emenda 12 não estava escrita na DEC-022. Ela foi pedida na revisão da #600 e corresponde ao que o código já faz: `rgc_components.py` agrupa só os casos elegíveis antes de sortear os componentes. O comportamento está coberto por `tests/test_rgc_components.py::test_component_kappa_bootstrap_excludes_rule_gap_and_is_reproducible` (linha 367 no SHA consultado): o caso excluído é o único membro de `component:c`, e o teste confirma `component_count == 2`, de modo que o componente sem pares elegíveis não entra na reamostragem. Por ser uma redação nova, ela depende da aprovação do mantenedor junto com a inserção da emenda.
 
 ## Efeito no código
 

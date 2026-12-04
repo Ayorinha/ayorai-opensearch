@@ -1,10 +1,22 @@
 # AYORAI ATTRACTOR — Engineering Status
 
-Updated: 2026-11-21 — `main` @ `a91da0fb6d451b20433f0952516ec6d5e733bc39` (merge PR #621), before the merge of this status update. Post-closure audit: [audit/POST-CLOSURE-AUDIT-2026-11-21.md](audit/POST-CLOSURE-AUDIT-2026-11-21.md). Next-release preparation: [engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md).
+Updated: 2026-12-01 — `main` @ `caabaa0499e70571bc7c77481d6659a0d7f99ec2` (merge PR #668). Este é o SHA de referência do retrato abaixo; esta atualização ainda depende do merge da PR #643. Post-closure audit: [audit/POST-CLOSURE-AUDIT-2026-11-21.md](audit/POST-CLOSURE-AUDIT-2026-11-21.md). Next-release preparation: [engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md).
 
 This file is the single source of current project status. Historical documents describe the SHA they audited and must not be treated as a live status dashboard.
 
 Historical snapshots and the previous execution-cycle merge table are preserved in [docs/history/STATUS-SNAPSHOTS.md](history/STATUS-SNAPSHOTS.md).
+
+## Estado atual — 2026-12-01
+
+- **`main`:** `caabaa0499e70571bc7c77481d6659a0d7f99ec2` (merge PR #668, 2026-12-01). CI [46628141975](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/46628141975), Security [46628141875](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/46628141875) e CodeQL [46628141823](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/46628141823) passaram no SHA da main. O ruleset `Protecao-main-ATTRACTOR` permanece ativo, com PR obrigatória, sem bypass e seis checks obrigatórios.
+- **FactCG Next N7/N8 DEV-A:** run [46628170648](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/46628170648) terminou `failure` no job `evaluate`, durante N0, antes da avaliação N7/N8. O log registra `ModuleNotFoundError: No module named 'scripts'` ao executar `factcg_next_contamination.py` diretamente por caminho. A etapa de avaliação N7/N8 foi ignorada; nenhum resultado ou métrica N7/N8 foi produzido. É uma falha operacional da trilha FactCG Next, não do RGC.
+- **Correção proposta:** [PR #670](https://github.com/Ayorinha/ayorai-opensearch/pull/670), Draft, altera a invocação para módulo Python (`python -m scripts.benchmarks.phase1b.factcg_next_contamination`) e protege o contrato com teste. Não houve dispatch, rerun, merge ou alteração de dados; uma nova execução depende de autorização do mantenedor.
+- **PRs abertas observadas:** #643 (revisão documental RGC; Draft), #646 (cobertura CLI Phase 1b; Draft), #656 (STATUS; Draft), #662 (escrita atômica de artefatos cifrados; Draft), #665 (FactCG Research 3.0 D1; Draft), #666 (pré-registro FactCG Next N7/N8; Draft), #667 (gate de estado do pré-registro FactCG v2; Draft), #669 (validação/cifra de snapshot Phase 1b; Draft) e #670 (correção N0; Draft). As trilhas FactCG são separadas do RGC.
+- **PR #643:** antes desta atualização, head `16f5e45d713da08b45d6a2322e3185f4558bd3bf`, 21/21 checks success; seis comentários de conversa, zero reviews e zero threads inline. Base `194e1ef`; comparação com a main `caabaa0`: 10 commits à frente e 2 atrás, mergeable=true. O novo head documental precisa de CI própria; os 21 checks anteriores não são transferidos.
+- **Linhagem RGC:** #269 fechada sem merge; #272 fechada sem merge; #273 integrada em `5719db48`; #275 integrada em `9610d24e`; #403 fechada sem merge. A revisão de outubro foi concluída na #273; a continuidade atual é a #643.
+- **RGC PT-BR:** runner `rgc-eval/0.14.0`; DEC-021/022/023/027 aprovadas e implementadas em código/testes sintéticos. O pré-registro continua `[PROPOSTO]` com Emenda 11 e sem Emenda 12; o protocolo termina na Emenda 10. A clarificação de (K_{kappa}) após exclusões `RULE_GAP` permanece proposta e depende de decisão explícita.
+- **Gates humanos:** Piloto 02 sem IA, segunda anotação independente, adjudicação, F-01, proveniência/vigência, completude D7 e isolamento da partição oculta permanecem pendentes. Não há resultado confirmatório RGC nem congelamento.
+- **Limites:** nenhum caso RGC/piloto foi criado, aberto, rotulado ou executado; nenhum rótulo humano, partição oculta ou corpus capturado foi acessado. Judge, Golden, manifests, hashes, pré-registro e protocolo não foram alterados. Nenhum workflow de avaliação RGC foi disparado. A CI automática das PRs inclui testes sintéticos e regressões gerais, sem acessar casos reais do piloto. Checks verdes são evidência de engenharia, não validação científica ou externa.
 
 ## Atualização — 2026-11-28 (P4 concluída na engenharia)
 
