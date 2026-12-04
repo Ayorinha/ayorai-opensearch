@@ -59,3 +59,22 @@ Revisão por ferramenta automatizada, publicada pelo mantenedor.
 - Configurar `PHASE1B_GOLD_LABEL_ENCRYPTION_KEY`, distinta da chave de artefato. Sem ela não há métrica de qualidade.
 - Autorizar a execução DEV completa. O minimal não calcula acurácia.
 - Para B, C ou D: decidir sobre GPU e orçamento, licenças e envio de dados a terceiros.
+
+## 6. Adendo de 2026-12-04: situação depois do TEST
+
+Este adendo não altera as seções anteriores.
+
+- **Rota A executada para o FactCG:** seleção no DEV-A, confirmação no DEV-B e TEST uma
+  vez.
+  - A C10 foi rejeitada no TEST (ADR-014).
+  - O melhor resultado comparável ao ranking continua o do FactCG oficial: 75,62 com
+    limiar 0,5, igual à linha publicada.
+- **Correção de comparabilidade.** A seção 1 dizia que o número do projeto era DEV e o
+  ranking, TEST. Agora há número no TEST: o C0 com limiar 0,5 coincide com o ranking em
+  todos os datasets. Isso indica que o ranking usa limiar fixo 0,5.
+- **Próximo passo:** Etapa 1, treinar um modelo de 0,4B com dados públicos
+  (`PREREG-ETAPA1-T0.md`, PR #681).
+  - Começa por reproduzir o treino oficial (T0) e por uma variante sem dados não comerciais
+    (T0b).
+  - A meta de passar o Bespoke-MiniCheck-7B (77,4) é uma hipótese, não uma previsão.
+
