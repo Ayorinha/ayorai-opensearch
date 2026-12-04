@@ -99,9 +99,15 @@ será feita no relatório, com as condições explícitas:
 
 - **O que é igual:** a mesma divisão TEST, a mesma métrica (BA macro dos 11 datasets) e
   todas as linhas.
-- **O que pode diferir:** o procedimento de limiar de cada modelo publicado. O valor
-  publicado do FactCG-DeBERTa-L (75,6) é uma referência externa. O C0 deste estudo é uma
-  medição própria do mesmo modelo e não precisa coincidir com ela.
+- **O que pode diferir:** o procedimento de limiar de cada modelo publicado.
+  - O artigo do FactCG (arXiv 2501.17144, seção 6.2, "Dynamic Threshold") ajusta o limiar
+    de cada dataset do LLM-AggreFact com duas casas decimais, otimizando o desempenho no
+    conjunto de validação. A condição A segue o mesmo procedimento, mas ajustada só na
+    metade DEV-A da validação.
+  - O valor publicado do FactCG-DeBERTa-L (75,6) é uma referência externa. O C0 deste
+    estudo é uma medição própria do mesmo modelo e não precisa coincidir com ela.
+  - Para outros modelos do ranking, o procedimento de limiar não foi verificado e será
+    declarado como "não verificado".
 - **Linguagem do relatório:** não dirá "primeiro lugar", "certificado" ou "validado pelo
   ranking". Dirá apenas a posição numérica da BA medida, sob as condições declaradas.
 
