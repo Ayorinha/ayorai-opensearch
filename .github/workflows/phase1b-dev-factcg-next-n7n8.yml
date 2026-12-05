@@ -390,7 +390,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/phase1b-output
-          python scripts/benchmarks/phase1b/factcg_next_contamination.py \
+          python -m scripts.benchmarks.phase1b.factcg_next_contamination \
             --dataset-path "$INFERENCE_DATA" --output /tmp/phase1b-output/n0-contamination.json
           rm -f "$INFERENCE_DATA"
       - name: Decrypt in protected job and evaluate N7 and N8 on DEV-A (aggregate only)
