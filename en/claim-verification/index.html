@@ -36,7 +36,7 @@
       "description": "What claim verification for AI answers is, how it detects hallucinations, how it works step by step, and which open-source tools and models exist: MiniCheck, FactCG, HallOumi, OpenFactCheck, Veracity, VerifAI and AYORAI ATTRACTOR.",
       "inLanguage": "en",
       "datePublished": "2026-11-21",
-      "dateModified": "2026-11-21",
+      "dateModified": "2026-12-07",
       "image": "https://ayorinha.github.io/ayorai-opensearch/assets/og-image.png",
       "author": {
         "@type": "Person",
@@ -227,6 +227,8 @@
   </table>
   </div>
   <p>These are development (DEV) metrics, not final test results, and they measure the models, not the overall accuracy of ATTRACTOR's verdicts. Details are in the <a href="https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.7.0">v0.7.0 report</a> (DOI <a href="https://doi.org/10.5281/zenodo.24045951">10.5281/zenodo.24045951</a>).</p>
+  <p>On 4 December 2026, a single pre-registered evaluation on the official LLM-AggreFact TEST split (29,320 examples) measured FactCG at <strong>75.62%</strong> balanced accuracy with a 0.5 threshold, the same value published on the leaderboard (75.6). A reading variant with larger windows (C10, 75.08%) did not beat the official protocol and was rejected (<a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/docs/adr/ADR-014-factcg-c10-reading.md">ADR-014</a>). FactCG is by other authors: the result confirms that the AYORAI evaluation pipeline reproduces the public number, and it is not an AYORAI leaderboard entry.</p>
+  <p>In the current public API, the verdict uses the rule-based stance detector and the deterministic Judge; verifier models are used in evaluations and as an optional library integration, not wired to the API.</p>
   <p>What ATTRACTOR adds is the auditing part:</p>
   <ul>
     <li><strong>Verdict by rules, not by the model.</strong> Judge 2.0 applies versioned rules and issues five verdicts:</li>

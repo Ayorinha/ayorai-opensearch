@@ -36,7 +36,7 @@
       "description": "O que é verificação de afirmações em respostas de IA, como funciona passo a passo e quais ferramentas e modelos open source existem.",
       "inLanguage": "pt-BR",
       "datePublished": "2026-11-21",
-      "dateModified": "2026-11-21",
+      "dateModified": "2026-12-07",
       "image": "https://ayorinha.github.io/ayorai-opensearch/assets/og-image.png",
       "author": {"@type": "Person", "name": "Anderson Leon Ayora", "url": "https://github.com/Ayorinha"},
       "publisher": {"@type": "Person", "name": "Anderson Leon Ayora", "url": "https://github.com/Ayorinha"},
@@ -161,6 +161,8 @@
   </table>
   </div>
   <p>São métricas de desenvolvimento (DEV), não de teste final, e medem os modelos, não a acurácia global dos vereditos do ATTRACTOR. O detalhamento está no <a href="https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.7.0">relatório da v0.7.0</a> (DOI <a href="https://doi.org/10.5281/zenodo.24045951">10.5281/zenodo.24045951</a>).</p>
+  <p>Em 4 de dezembro de 2026, uma avaliação única e pré-registrada no TEST oficial do LLM-AggreFact (29.320 exemplos) mediu o FactCG em <strong>75,62%</strong> de acurácia balanceada com limiar 0,5, o mesmo valor publicado no ranking (75,6). Uma variante de leitura com janelas maiores (C10, 75,08%) não superou o protocolo oficial e foi rejeitada (<a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/docs/adr/ADR-014-factcg-c10-reading.md">ADR-014</a>). O FactCG é de outros autores: o resultado confirma que o pipeline de avaliação do AYORAI reproduz o número público, e não é uma entrada do AYORAI no ranking.</p>
+  <p>Na API pública atual, o veredito usa o detector de stance por regras e o Judge determinístico; os modelos verificadores são usados nas avaliações e como integração opcional da biblioteca, sem ligação com a API.</p>
   <p>O que o ATTRACTOR acrescenta é a parte de auditoria:</p>
   <ul>
     <li><strong>Veredito por regras, não pelo modelo.</strong> O Judge 2.0 aplica regras versionadas e emite cinco vereditos:</li>

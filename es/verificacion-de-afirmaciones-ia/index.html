@@ -36,7 +36,7 @@
       "description": "Qué es la verificación de afirmaciones (claim verification) en respuestas de IA, cómo detecta alucinaciones, cómo funciona paso a paso y qué herramientas y modelos de código abierto existen: MiniCheck, FactCG, HallOumi, OpenFactCheck, Veracity, VerifAI y AYORAI ATTRACTOR.",
       "inLanguage": "es",
       "datePublished": "2026-11-21",
-      "dateModified": "2026-11-21",
+      "dateModified": "2026-12-07",
       "image": "https://ayorinha.github.io/ayorai-opensearch/assets/og-image.png",
       "author": {
         "@type": "Person",
@@ -227,6 +227,8 @@
   </table>
   </div>
   <p>Son métricas de desarrollo (DEV), no de prueba final, y miden los modelos, no la exactitud global de los veredictos de ATTRACTOR. El detalle está en el <a href="https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.7.0">informe de la v0.7.0</a> (DOI <a href="https://doi.org/10.5281/zenodo.24045951">10.5281/zenodo.24045951</a>).</p>
+  <p>El 4 de diciembre de 2026, una evaluación única y prerregistrada en el TEST oficial de LLM-AggreFact (29.320 ejemplos) midió FactCG en <strong>75,62 %</strong> de exactitud balanceada con umbral 0,5, el mismo valor publicado en el ranking (75,6). Una variante de lectura con ventanas mayores (C10, 75,08 %) no superó el protocolo oficial y fue rechazada (<a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/docs/adr/ADR-014-factcg-c10-reading.md">ADR-014</a>). FactCG es de otros autores: el resultado confirma que el pipeline de evaluación de AYORAI reproduce el número público y no es una entrada de AYORAI en el ranking.</p>
+  <p>En la API pública actual, el veredicto usa el detector de postura por reglas y el Judge determinista; los modelos verificadores se usan en las evaluaciones y como integración opcional de la biblioteca, sin conexión con la API.</p>
   <p>Lo que ATTRACTOR añade es la parte de auditoría:</p>
   <ul>
     <li><strong>Veredicto por reglas, no por el modelo.</strong> El Judge 2.0 aplica reglas versionadas y emite cinco veredictos:</li>
