@@ -48,6 +48,7 @@ Este índice só localiza registros; o texto de cada decisão continua sendo a f
 | DEC-032 | Tenant distinto de principal (ADR-013) | Decidida (2026-11-22) | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-032--tenant-distinto-de-principal-adr-013) |
 | DEC-033 | Retenção dos caches cifrados da Phase 1b DEV (P3/A1) | Decidida (2026-11-28): opção A | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-033--retenção-dos-caches-cifrados-da-phase-1b-dev-p3a1) |
 | DEC-034 | Identidades repetidas no DEV fixado da Phase 1b (P3/A1) | Decidida (2026-11-28): opção A | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-034--identidades-repetidas-no-dev-fixado-da-phase-1b-p3a1) |
+| DEC-035 | Leitura C10 do FactCG rejeitada; C0 como baseline oficial (ADR-014) | Decidida (2026-12-04) | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-035--leitura-c10-do-factcg-rejeitada-c0-como-baseline-oficial-adr-014) |
 
 ## Decisões aprovadas
 

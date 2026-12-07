@@ -1,10 +1,24 @@
 # AYORAI ATTRACTOR — Engineering Status
 
-Updated: 2026-11-21 — `main` @ `a91da0fb6d451b20433f0952516ec6d5e733bc39` (merge PR #621), before the merge of this status update. Post-closure audit: [audit/POST-CLOSURE-AUDIT-2026-11-21.md](audit/POST-CLOSURE-AUDIT-2026-11-21.md). Next-release preparation: [engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md).
+Updated: 2026-12-07 — `main` @ `7fea0adf3426817d1802cdf718160c3a3bce9d41` (merge PR #681), before the merge of this status update. The sections below are dated; the newest comes first. Post-closure audit of 2026-11-21: [audit/POST-CLOSURE-AUDIT-2026-11-21.md](audit/POST-CLOSURE-AUDIT-2026-11-21.md). Next-release preparation: [engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md).
 
 This file is the single source of current project status. Historical documents describe the SHA they audited and must not be treated as a live status dashboard.
 
 Historical snapshots and the previous execution-cycle merge table are preserved in [docs/history/STATUS-SNAPSHOTS.md](history/STATUS-SNAPSHOTS.md).
+
+## Atualização — 2026-12-07 (registros e site)
+
+- **Integradas em 2026-12-04**, por autorização individual do mantenedor e com CI verde no HEAD final de cada PR:
+  - #680: ADR-014 (leitura C10 do FactCG rejeitada);
+  - #683: teto `opentelemetry-api<1.46`, porque a 1.46.0 quebrava toda requisição do FastAPI com `TypeError`;
+  - #682: README, CHANGELOG, este STATUS e adendos das pesquisas FactCG com o resultado do TEST;
+  - #681: pré-registro do T0 da Etapa 1 e verificação de licenças dos dados de treino. O pré-registro continua **PROPOSTA**: não foi aprovado e nenhum treino foi executado.
+- **DEC-035** registrada em [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-035--leitura-c10-do-factcg-rejeitada-c0-como-baseline-oficial-adr-014), com autorização escrita do mantenedor em 2026-12-07. Sai da lista de pendências da seção de 2026-12-04.
+- **Site público:** atualização com o resultado do TEST em PR própria sobre `gh-pages`, aguardando aprovação do texto pelo mantenedor.
+- **CI da `main` @ `7fea0adf`:** 14 de 14 checks com sucesso.
+- **Verificação de funcionamento em 2026-12-07:** a `main` instalada num ambiente limpo, com `ATTRACTOR_PROVIDER=mock` e autenticação por chave, respondeu `/health` 200, `/ready` 200, `/v1/audit` sem chave 401, e o `/v1/check` devolveu `partially_supported`, `refuted` e abstenção para uma afirmação presente, uma contraditória e uma ausente do documento. É teste de fumaça, não homologação nem medida de acurácia.
+- **Acurácia do motor da API:** sem medição nova. A API decide por regras, sem modelo de IA. Os números do FactCG medem um modelo de terceiros usado só nos scripts de benchmark.
+- **PRs abertas:** 6 do Dependabot e 11 rascunhos de outras sessões, em triagem.
 
 ## Atualização — 2026-12-04 (FactCG: avaliação única no TEST)
 
