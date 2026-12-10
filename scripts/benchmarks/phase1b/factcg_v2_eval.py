@@ -976,9 +976,17 @@ def preregistration_approved(text: str) -> bool:
                 fence_length = len(marker)
                 continue
 
-        # Indented code is ignored before whitespace normalization. This is
-        # intentionally conservative for ambiguous list/paragraph continuations.
-        if raw_line.startswith("\t") or raw_line.startswith("    "):
+        # Indented code is ignored before whitespace normalization. Expand tabs
+        # to CommonMark's four-column tab stops; ambiguous indentation fails closed.
+        indentation = 0
+        for character in raw_line:
+            if character == " ":
+                indentation += 1
+            elif character == "\t":
+                indentation += 4 - (indentation % 4)
+            else:
+                break
+        if indentation >= 4:
             continue
 
         # Remove HTML comments while retaining visible text outside them.
