@@ -1012,6 +1012,11 @@ def preregistration_approved(text: str) -> bool:
         stripped = "".join(visible).strip()
         if stripped.startswith(">"):
             continue
+        # This gate does not attempt to parse raw HTML blocks or autolinks.
+        # Reject visible angle-bracket syntax rather than risk reading a status
+        # that CommonMark would treat as raw HTML content.
+        if "<" in stripped or ">" in stripped:
+            return False
         if stripped.startswith("**Estado:**"):
             status_lines.append(stripped)
 
