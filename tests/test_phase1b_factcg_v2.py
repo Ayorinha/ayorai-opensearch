@@ -233,11 +233,43 @@ def test_evaluate_never_reads_dev_b() -> None:
     assert factcg_v2_eval.evaluate(records, gold, None)["report_sha256"] == first["report_sha256"]
 
 
-def test_evaluation_refuses_without_maintainer_approval() -> None:
-    text = (ROOT / factcg_v2_eval.PREREGISTRATION).read_text(encoding="utf-8")
-    if factcg_v2_eval.APPROVAL_LINE not in text:
-        with pytest.raises(SystemExit):
-            factcg_v2_eval._require_approved_preregistration()
+@pytest.mark.parametrize(
+    "document",
+    [
+        "<!--\n**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n-->\n",
+        "```text\n~~~\n**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n```\n",
+        "    **Estado:** APROVADO pelo mantenedor em 2026-11-29.\n",
+        "\t**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n",
+        " \t**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n",
+        "> **Estado:** APROVADO pelo mantenedor em 2026-11-29.\n",
+        "<div>\n**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n</div>\n",
+        "```text\n**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n",
+        "<!-- comentário não fechado\n**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n",
+    ],
+)
+def test_preregistration_gate_rejects_non_visible_or_ambiguous_approval(document: str) -> None:
+    assert factcg_v2_eval.preregistration_approved(document) is False
+
+
+def test_evaluation_refuses_without_maintainer_approval(tmp_path: Path, monkeypatch) -> None:
+    preregistration = tmp_path / factcg_v2_eval.PREREGISTRATION
+    preregistration.parent.mkdir(parents=True, exist_ok=True)
+    preregistration.write_text("**Estado:** PROPOSTA.\n", encoding="utf-8")
+    monkeypatch.setattr(factcg_v2_eval, "ROOT", tmp_path)
+    with pytest.raises(SystemExit, match="refusing to run"):
+        factcg_v2_eval._require_approved_preregistration()
+
+
+def test_evaluation_accepts_approved_preregistration_from_configured_root(
+    tmp_path: Path, monkeypatch
+) -> None:
+    preregistration = tmp_path / factcg_v2_eval.PREREGISTRATION
+    preregistration.parent.mkdir(parents=True, exist_ok=True)
+    preregistration.write_text(
+        "**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(factcg_v2_eval, "ROOT", tmp_path)
+    factcg_v2_eval._require_approved_preregistration()
 
 
 def test_workflow_contract() -> None:

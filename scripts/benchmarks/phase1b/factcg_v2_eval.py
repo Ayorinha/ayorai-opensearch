@@ -946,9 +946,98 @@ def evaluate(
     return report
 
 
+def preregistration_approved(text: str) -> bool:
+    """Accept one explicit dated approval outside Markdown code, quotes and HTML comments."""
+    from datetime import date
+    import re
+
+    status_lines: list[str] = []
+    fence_char: str | None = None
+    fence_length = 0
+    in_html_comment = False
+
+    for raw_line in text.splitlines():
+        # Fenced code blocks: only the same marker, at least the opening length,
+        # with no non-whitespace suffix, can close the fence.
+        if fence_char is not None:
+            closing = re.match(r"^ {0,3}(`+|~+)[ \t]*$", raw_line)
+            if closing:
+                marker = closing.group(1)
+                if marker[0] == fence_char and len(marker) >= fence_length:
+                    fence_char = None
+                    fence_length = 0
+            continue
+
+        opening = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", raw_line)
+        if opening:
+            marker, info = opening.groups()
+            if marker[0] != "`" or "`" not in info:
+                fence_char = marker[0]
+                fence_length = len(marker)
+                continue
+
+        # Indented code is ignored before whitespace normalization. Expand tabs
+        # to CommonMark's four-column tab stops; ambiguous indentation fails closed.
+        indentation = 0
+        for character in raw_line:
+            if character == " ":
+                indentation += 1
+            elif character == "\t":
+                indentation += 4 - (indentation % 4)
+            else:
+                break
+        if indentation >= 4:
+            continue
+
+        # Remove HTML comments while retaining visible text outside them.
+        visible: list[str] = []
+        position = 0
+        while position < len(raw_line):
+            if in_html_comment:
+                end = raw_line.find("-->", position)
+                if end < 0:
+                    position = len(raw_line)
+                else:
+                    in_html_comment = False
+                    position = end + 3
+                continue
+            start = raw_line.find("<!--", position)
+            if start < 0:
+                visible.append(raw_line[position:])
+                break
+            visible.append(raw_line[position:start])
+            in_html_comment = True
+            position = start + 4
+
+        stripped = "".join(visible).strip()
+        if stripped.startswith(">"):
+            continue
+        # This gate does not attempt to parse raw HTML blocks or autolinks.
+        # Reject visible angle-bracket syntax rather than risk reading a status
+        # that CommonMark would treat as raw HTML content.
+        if "<" in stripped or ">" in stripped:
+            return False
+        if stripped.startswith("**Estado:**"):
+            status_lines.append(stripped)
+
+    # An unclosed fence/comment makes the document ambiguous: fail closed.
+    if fence_char is not None or in_html_comment or len(status_lines) != 1:
+        return False
+
+    prefix = f"{APPROVAL_LINE} em "
+    line = status_lines[0]
+    if not line.startswith(prefix) or not line.endswith("."):
+        return False
+    try:
+        date.fromisoformat(line[len(prefix) : -1])
+    except ValueError:
+        return False
+    return True
+
+
 def _require_approved_preregistration() -> None:
     text = (ROOT / PREREGISTRATION).read_text(encoding="utf-8")
-    if APPROVAL_LINE not in text:
+    if not preregistration_approved(text):
         raise SystemExit("preregistration is not approved by the maintainer; refusing to run")
 
 
