@@ -240,6 +240,7 @@ def test_evaluate_never_reads_dev_b() -> None:
         "```text\n~~~\n**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n```\n",
         "    **Estado:** APROVADO pelo mantenedor em 2026-11-29.\n",
         "\\t**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n",
+        " \\t**Estado:** APROVADO pelo mantenedor em 2026-11-29.\\n",
         "> **Estado:** APROVADO pelo mantenedor em 2026-11-29.\n",
         "```text\n**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n",
         "<!-- comentário não fechado\n**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n",
