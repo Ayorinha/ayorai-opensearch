@@ -652,7 +652,7 @@ def test_confirmation_workflow_contract() -> None:
         assert path in text
     assert 'report["control_check"]["matches_official"] is True' in text
     assert "split: test" not in text.lower() and "--split test" not in text.lower()
-    assert "factcg_v2.py \\n" not in text.split("git diff")[0]  # no new inference
+    assert "factcg_v2.py \\\n" not in text.split("git diff")[0]  # no new inference
     assert "fetch_dev.py" not in text and "run_shard" not in text.split("git diff")[0]
 
 
