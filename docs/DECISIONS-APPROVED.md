@@ -127,6 +127,45 @@ As quatro que restavam pendentes nesse registro (DEC-001, DEC-003, DEC-004 e DEC
   - autorização expressa do mantenedor para o gasto.
 - **Consequências:** até lá, `received_at` e os checkpoints têm hora declarada pelo operador, e não se afirma hora certificada.
 
+## DEC-038 — SHA do sistema fixado no congelamento do RGC
+
+- **Data da decisão:** 2026-12-13
+- **Decisor e mantenedor:** Anderson Leon Ayora
+- **Forma:** resposta escrita do mantenedor, em 2026-12-13, a perguntas com opções alternativas, escolhendo a opção recomendada; autorização escrita, na mesma data, para registrar a decisão neste arquivo.
+- **Contexto:** o pré-registro exige o SHA do sistema apenas no relatório (`docs/eval/PREREGISTRATION-RGC-v1.md`). Sem uma versão fixada, o sistema poderia ser ajustado entre o congelamento e a execução única, com base na partição pública.
+- **Decisão:**
+  1. A emenda de congelamento registra o SHA completo do commit do sistema avaliado.
+  2. Qualquer mudança no sistema depois do congelamento exige novo registro datado, com o novo SHA e o motivo, antes de qualquer acesso à partição oculta.
+  3. A execução única usa o SHA registrado mais recentemente; o relatório informa todos os SHAs registrados.
+- **Opção não escolhida:** manter o SHA apenas no relatório.
+- **Limites:** vale a partir do congelamento. Não congela o protocolo, não altera o pré-registro e não autoriza a execução. O texto entra no pré-registro e no protocolo pela emenda de congelamento.
+
+## DEC-037 — Segunda anotação independente no piloto 02 do RGC
+
+- **Data da decisão:** 2026-12-13
+- **Decisor e mantenedor:** Anderson Leon Ayora
+- **Forma:** resposta escrita do mantenedor, em 2026-12-13, a perguntas com opções alternativas, escolhendo a opção recomendada; autorização escrita, na mesma data, para registrar a decisão neste arquivo.
+- **Contexto:** o piloto 02 está documentado como anotação humana de cerca de 10 casos, descartável (`docs/eval/PILOT-RGC-02-OPERATIONS.md`), sem fluxo para dois anotadores. Sem esse teste, problemas de cegueira, formato e adjudicação só apareceriam no conjunto definitivo.
+- **Decisão:**
+  1. O piloto 02 tem uma segunda anotação humana independente, feita sem acesso aos rótulos do mantenedor.
+  2. O kappa e qualquer métrica do piloto são exploratórios: não são resultado e não entram no relatório confirmatório.
+  3. Antes do piloto, documentar o procedimento de cegueira e a entrega dos arquivos com hash.
+- **Opção não escolhida:** piloto 02 sem segunda anotação.
+- **Limites:** não autoriza recrutamento, execução do ATTRACTOR sobre os casos do piloto nem congelamento. Agentes automatizados não criam, revisam, veem nem rotulam os casos (AGENTS.md §5).
+
+## DEC-036 — Adjudicação das divergências no RGC
+
+- **Data da decisão:** 2026-12-13
+- **Decisor e mantenedor:** Anderson Leon Ayora
+- **Forma:** resposta escrita do mantenedor, em 2026-12-13, a perguntas com opções alternativas, escolhendo a opção recomendada; autorização escrita, na mesma data, para registrar a decisão neste arquivo.
+- **Contexto:** `docs/annotation/PROTOCOLO.md` §8 exige adjudicador identificado. A revisão metodológica mantém aberto o viés entre autoria, anotação e adjudicação (M-05), porque o mantenedor redige os casos (DEC-008 (RGC)).
+- **Decisão:**
+  1. Conjunto definitivo: as divergências entre os dois anotadores são adjudicadas por uma terceira pessoa independente, que não redigiu nem anotou os casos.
+  2. Piloto 02: o mantenedor adjudica, e o viés é declarado no relatório do piloto.
+  3. A identidade do adjudicador e as declarações de conflito de interesses são registradas antes do início da adjudicação. Os rótulos originais são preservados (PROTOCOLO §8).
+- **Opções não escolhidas:** o mantenedor adjudica também o conjunto definitivo; modelo híbrido, com auditoria de uma amostra por terceiro.
+- **Limites:** não congela o protocolo, não cria nem rotula casos e não autoriza recrutamento, que depende dos termos de participação revisados e de autorização própria. Se o texto do protocolo precisar mudar, a mudança é feita por emenda datada.
+
 ## DEC-034 — Identidades repetidas no DEV fixado da Phase 1b (P3/A1)
 
 - **Data da decisão:** 2026-11-28
