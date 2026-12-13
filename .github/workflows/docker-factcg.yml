@@ -1,0 +1,119 @@
+name: Docker FactCG image smoke
+
+# Builds the optional FactCG image (ADR-015) and checks that it runs hardened, loads the
+# pinned model offline and answers through the FactCG detector. This is an engineering
+# smoke test with synthetic inputs, never an accuracy measurement.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "docker/Dockerfile.factcg"
+      - "docker/requirements-factcg.lock"
+      - "docker/requirements.lock"
+      - "requirements-phase1b-torch-cpu.txt"
+      - "docker-compose.factcg.yml"
+      - "src/ayorai_attractor/verification/factcg_stance.py"
+      - "src/ayorai_attractor/verification/stance_backend.py"
+      - "src/ayorai_attractor/api/**"
+      - ".github/workflows/docker-factcg.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  factcg-image-smoke:
+    name: factcg-image-smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the FactCG image
+        run: docker build --file docker/Dockerfile.factcg --tag ayorai-attractor-factcg:test .
+
+      - name: Image contains only the pinned inference files
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh ayorai-attractor-factcg:test -c \
+            'ls -1 "$ATTRACTOR_FACTCG_MODEL_DIR" | sort' > /tmp/files.txt
+          cat /tmp/files.txt
+          printf '%s\n' added_tokens.json config.json model.safetensors special_tokens_map.json \
+            spm.model tokenizer.json tokenizer_config.json | diff - /tmp/files.txt
+          docker image inspect ayorai-attractor-factcg:test --format '{{.Size}}' \
+            | awk '{printf "IMAGE_SIZE_BYTES=%s\n", $1}'
+
+      - name: Scan the image for fixable high and critical vulnerabilities
+        env:
+          GRYPE_VERSION: "0.121.3"
+          GRYPE_SHA256: "e9da18cc1429e786722e32161288103600efffd8e483c90761f90485bd1bec85"
+        run: |
+          set -euo pipefail
+          archive="grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --retry 5 --retry-delay 2 --retry-max-time 120 --retry-connrefused \
+            --output "${RUNNER_TEMP}/${archive}" \
+            "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/${archive}"
+          echo "${GRYPE_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict -
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}" grype
+          "${RUNNER_TEMP}/grype" ayorai-attractor-factcg:test --only-fixed --fail-on high --output table
+
+      - name: Hardened, offline container answers through FactCG
+        shell: bash
+        run: |
+          set -euo pipefail
+          pepper="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+          key="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          digest="$(PEPPER="$pepper" KEY="$key" python -c 'import hashlib, hmac, os; print(hmac.new(bytes.fromhex(os.environ["PEPPER"]), os.environ["KEY"].encode("utf-8"), hashlib.sha256).hexdigest())')"
+          run() {
+            docker run --detach --name "$1" --publish "127.0.0.1:$2:8000" \
+              --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+              --cap-drop ALL --security-opt no-new-privileges:true --network bridge \
+              --memory 4g \
+              --env ATTRACTOR_AUTH_MODE=api_key \
+              --env ATTRACTOR_API_KEY_PEPPER="$pepper" \
+              --env ATTRACTOR_API_KEYS_HMAC_SHA256="$digest" \
+              --env ATTRACTOR_AUDIT_DB=/tmp/audit.sqlite3 \
+              "${@:3}" ayorai-attractor-factcg:test
+          }
+          trap 'docker rm --force factcg-on factcg-default >/dev/null 2>&1 || true' EXIT
+          run factcg-on 18001 --env ATTRACTOR_STANCE_BACKEND=factcg
+          run factcg-default 18002
+          test "$(docker exec factcg-on id -u)" != "0"
+          for port in 18001 18002; do
+            for _ in $(seq 1 60); do
+              curl --fail --silent "http://127.0.0.1:${port}/health" >/dev/null && break
+              sleep 1
+            done
+            curl --fail --silent --show-error "http://127.0.0.1:${port}/health"
+          done
+
+          body='{"claims":["Atlas opened its first office in Lisbon in 2015.","Atlas has 120 employees."],"documents":[{"id":"d","text":"In 2015 the Atlas company started operating from Lisbon, its first location. Atlas has 150 employees."}]}'
+          post() {
+            curl --fail --silent --show-error --max-time 600 \
+              --header 'content-type: application/json' --header "Authorization: Bearer $key" \
+              --data "$body" "http://127.0.0.1:$1/v1/check"
+          }
+          post 18001 > /tmp/first.json
+          post 18001 > /tmp/second.json
+          post 18002 > /tmp/default.json
+          python - <<'PY'
+          import json
+          first = json.load(open("/tmp/first.json"))
+          second = json.load(open("/tmp/second.json"))
+          default = json.load(open("/tmp/default.json"))
+          detector = first["engine"]["stance_detector"]
+          assert detector.startswith("stance_detector.factcg/"), detector
+          assert "0430e3509dbd28d2dff7a117c0eae25359ff3e80" in detector, detector
+          assert first["engine"]["judge"] == "ADR-002"
+          assert first == second, "same request must give the same response"
+          verdicts = {item["claim"]: item["verdict"] for item in first["results"]}
+          assert verdicts["Atlas has 120 employees."] == "refuted", verdicts
+          assert default["engine"]["stance_detector"].startswith("stance_detector.conservative/")
+          print("FACTCG_IMAGE_SMOKE: PASS", verdicts)
+          print("Engineering smoke with synthetic inputs; not an accuracy measurement.")
+          PY
+          docker logs factcg-on 2>&1 | tail -5

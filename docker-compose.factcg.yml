@@ -1,0 +1,17 @@
+# Optional override for the FactCG image (ADR-015). Use together with the base file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.factcg.yml up --build
+#
+# It builds docker/Dockerfile.factcg and turns the FactCG stance backend on for
+# /v1/check and /v2/audit. All hardening of docker-compose.yml (read-only root, no
+# capabilities, no privilege gain, loopback port) stays in force. Turning FactCG on is an
+# engineering choice, not evidence of accuracy: the served path has not been measured.
+services:
+  attractor:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.factcg
+    environment:
+      ATTRACTOR_STANCE_BACKEND: factcg
+    # Peak RSS measured locally: about 1.8 GB; reserve 4 GB per process (ADR-015 §4).
+    mem_limit: 4g
