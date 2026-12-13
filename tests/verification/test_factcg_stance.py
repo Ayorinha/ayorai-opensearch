@@ -208,6 +208,29 @@ def test_backend_without_optional_dependencies_is_unavailable() -> None:
         FactCGBackend().support_score("claim", "passage")
 
 
+def test_backend_downloads_only_inference_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen: dict[str, Any] = {}
+
+    class FakeHub:
+        @staticmethod
+        def snapshot_download(**kwargs: Any) -> str:
+            seen.update(kwargs)
+            return str(tmp_path)  # no tokenizer.json: loading must fail closed
+
+    modules = {"torch": object(), "transformers": object(), "huggingface_hub": FakeHub}
+    monkeypatch.setattr(factcg_stance.importlib, "import_module", modules.__getitem__)
+    with pytest.raises(StanceBackendUnavailable, match="failed to load"):
+        FactCGBackend().support_score("claim", "passage")
+    assert seen["revision"] == FACTCG_REVISION
+    patterns = seen["allow_patterns"]
+    assert "model.safetensors" in patterns
+    assert "tokenizer.json" in patterns
+    assert not any(pattern.endswith((".ckpt", ".bin", ".pt", ".pkl")) for pattern in patterns)
+    assert not any("*" in pattern for pattern in patterns)
+
+
 # --- configuration (ATTRACTOR_STANCE_BACKEND) --------------------------------------
 
 

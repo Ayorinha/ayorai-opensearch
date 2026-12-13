@@ -59,6 +59,17 @@ FACTCG_INSTRUCTION_TEMPLATE: Final = (
     '"{text_b}"?\n\nOPTIONS:\n- Yes\n- No\nI think the answer is '
 )
 DETECTOR_VERSION: Final = "1"
+# Only the files inference needs. The repository also holds a 5.2 GB PyTorch Lightning
+# checkpoint (pickle), which is never downloaded or loaded.
+FACTCG_ALLOW_PATTERNS: Final = (
+    "config.json",
+    "model.safetensors",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "special_tokens_map.json",
+    "added_tokens.json",
+    "spm.model",
+)
 
 _COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -138,7 +149,11 @@ class FactCGBackend:
                 ) from exc
             try:
                 model_dir = Path(
-                    hub.snapshot_download(repo_id=self.model_id, revision=self.revision)
+                    hub.snapshot_download(
+                        repo_id=self.model_id,
+                        revision=self.revision,
+                        allow_patterns=list(FACTCG_ALLOW_PATTERNS),
+                    )
                 )
                 if not (model_dir / "tokenizer.json").is_file():
                     raise RuntimeError("the pinned FactCG revision has no tokenizer.json")
