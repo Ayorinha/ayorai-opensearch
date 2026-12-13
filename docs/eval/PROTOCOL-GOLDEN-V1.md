@@ -156,3 +156,28 @@ Pela decisão do mantenedor registrada na DEC-020, opção A, aprovada em 2026-1
 4. `RULE_GAP` fica fora do kappa: excluir um par quando qualquer anotador usar esse marcador e reportar separadamente total excluído e discordâncias entre esses pares.
 5. Os arquivos devem conter exatamente os mesmos IDs, sem duplicatas ou rótulos ausentes/desconhecidos. Falhas de integridade interrompem o cálculo, não são descartadas silenciosamente.
 6. Esta emenda não altera casos, não autoriza a segunda anotação (que deve ser humana e independente), não congela o protocolo e não produz métricas de benchmark.
+
+## Emenda 11 (2026-12-13) — teste de H1 e IC por componente (DEC-027, D4 e D5)
+
+Registro neste protocolo da Emenda 11 do pré-registro (`docs/eval/PREREGISTRATION-RGC-v1.md`, 2026-11-14), que é a fonte e cujo texto é reproduzido literalmente abaixo, com as referências ao §5 entendidas como o §5 do pré-registro. Pela decisão do mantenedor registrada na DEC-027 (aprovada em 2026-11-14), que aplica DEC-021 e DEC-023:
+
+1. **Teste primário de H1.** A terceira condição do §5 ("teste exato de McNemar bilateral contra a baseline com p < 0,05") passa a ser o teste sign-flip bilateral por componente da DEC-021, com p < 0,05.
+   - A estatística é T = Σ_k d_k, com d_k = a_k − b_k: a_k são os casos do componente k (DEC-023) em que o sistema acerta e a baseline B erra, b_k o inverso.
+   - Para K ≤ 20, enumeração completa. Para K > 20, 10.000 vetores de sinais do RGC-PRNG-1 (fluxo `dec021-sign-flip`), em ordem lexical dos IDs de componente, com p = (1 + extremos)/(1 + 10.000).
+2. **IC95% primário.** O limite inferior exigido pelo §5 vem do bootstrap percentil por componente conectado da DEC-023 (fluxo `dec023-accuracy-bootstrap`, quantil tipo 7, 10.000 reamostragens, seed `20261003`). O bootstrap por cluster de artigo da Emenda 9 (DEC-019) e o bootstrap por caso passam a ser análises de sensibilidade.
+3. **Sensibilidade do teste.** O McNemar exato bilateral e o teste de Obuchowski (1998) por componente são sempre reportados, apenas como sensibilidade. Nunca substituem o teste primário nem são escolhidos pelo resultado.
+4. **Resolução.** Componentes com d_k = 0 não alteram nenhuma estatística permutada; o p mínimo exato atingível é 2/2^K′, com K′ = número de componentes com d_k ≠ 0 (K′ ≤ K). Com K′ < 6, esse mínimo é > 0,05 e H1 não pode receber suporte. O relatório informa `informative_component_count`, `minimum_attainable_p` e `significance_below_005_possible` (calculado com K′). O gate prévio da DEC-027, D7 (K ≥ 6 pelo inventário de citações, antes da anotação de veredito), continua obrigatório.
+5. **Preservação.** A condição de margem (≥ 10 p.p. sobre a baseline B) não muda. A redação original do §5 continua no pré-registro, como registro histórico.
+6. **Limites.** Esta emenda não congela o protocolo, não cria nem rotula casos, não executa o ATTRACTOR sobre casos RGC e não produz métricas. O executor que a implementa é `rgc-eval/0.9.0`.
+
+## Emenda 12 (2026-12-13) — IC de kappa por componente (DEC-022)
+
+Pela decisão do mantenedor registrada na DEC-022, opção A, aprovada em 2026-11-07, e especificada pela DEC-027 (D2 e D3, aprovada em 2026-11-14):
+
+1. **IC95% de kappa.** O intervalo do item 2 da Emenda 10 passa a ser o percentil por bootstrap de componente conectado (DEC-023): 10.000 reamostragens, seed `20261003`, RGC-PRNG-1 com o fluxo `dec022-kappa-bootstrap` e quantil tipo 7 de Hyndman–Fan. K é o número de componentes que têm pelo menos um par elegível depois da exclusão dos pares `RULE_GAP`; um componente cujos pares foram todos excluídos não entra na reamostragem. Cada réplica sorteia K componentes com reposição e leva todos os casos elegíveis do componente sorteado, preservando a multiplicidade.
+2. **Réplicas indefinidas.** Réplicas em que kappa é indefinido são excluídas do intervalo, contadas e reportadas com a proporção. Se a proporção passar de 5%, o intervalo é marcado como **instável**.
+3. **Componentes.** Os componentes são construídos só com `case_id` e `cited_article_ids` do arquivo de casos aprovado, sem ler rótulos, previsões ou resultados. O relatório de concordância registra o SHA-256 desse arquivo. ID fora da gramática D1 ou lista de citações vazia interrompe o cálculo.
+4. **Sensibilidade.** O IC por bootstrap de casos da Emenda 10 continua reportado, apenas como sensibilidade.
+5. **Preservação.** O gate continua sendo a estimativa pontual `κ ≥ 0,6`; nenhum limite de intervalo é gate. Os demais itens da Emenda 10 não mudam. A redação original da Emenda 10 continua acima, como registro histórico.
+6. **Clarificações aprovadas.** Três regras desta emenda não estavam escritas na DEC-022 nem na DEC-027 e foram aprovadas pelo mantenedor em 2026-12-13, junto com esta emenda, como transcrição do comportamento já implementado e testado: (a) a definição de K do item 1; (b) o registro do SHA-256 do arquivo de casos (item 3); (c) a interrupção do cálculo quando `cited_article_ids` está vazio (item 3). Nenhuma delas altera resultados já especificados.
+7. **Limites.** Esta emenda não congela o protocolo, não cria nem rotula casos, não calcula concordância real e não autoriza execução do ATTRACTOR sobre casos RGC. A ferramenta que a implementa é `evals/ptbr/rgc_agreement.py`, verificada pelo executor `rgc-eval/0.13.0` ou posterior.
