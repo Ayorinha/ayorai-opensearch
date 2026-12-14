@@ -98,10 +98,17 @@ All hardening of `docker-compose.yml` stays in force (loopback port, read-only r
 
 Operational notes, measured locally with synthetic inputs on CPU:
 - the image is several GB larger than the default one;
-- the first FactCG request loads and hashes the model (about 5 s);
+- the first FactCG request loads and hashes the model (5 to 30 s locally, depending on disk cache);
 - later requests take a fraction of a second per claim–passage pair;
 - peak memory is about 1.8 GB.
 
 Measure again in your own environment before setting SLOs.
+
+`.github/workflows/docker-factcg.yml` builds the image and checks, with synthetic inputs:
+- the image holds exactly the seven pinned files and has no fixable high or critical vulnerability (Grype);
+- it runs as a non-root user, with a read-only root, no capabilities, no privilege gain and 4 GB of memory;
+- with `--network none` it still loads the model and gives the same response as with a network;
+- without the model files it answers 503, never a rule-only verdict;
+- the same request gives the same response, and without `ATTRACTOR_STANCE_BACKEND` the default detector is used.
 
 **Limits.** Building or running this image is an engineering step, not evidence of accuracy. The accuracy of the served path with FactCG has not been measured. FactCG is a third-party model (MIT) trained in English, and its training data have not been audited by this project. See ADR-015 §5.

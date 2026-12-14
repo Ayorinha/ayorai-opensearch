@@ -15,6 +15,7 @@ BASE_LOCK = ROOT / "docker" / "requirements.lock"
 FACTCG_LOCK = ROOT / "docker" / "requirements-factcg.lock"
 INFERENCE_LOCK = ROOT / "requirements-phase1b-inference.txt"
 COMPOSE_OVERRIDE = ROOT / "docker-compose.factcg.yml"
+SMOKE_WORKFLOW = ROOT / ".github" / "workflows" / "docker-factcg.yml"
 
 
 def _lock_entries(path: Path) -> dict[str, str]:
@@ -100,3 +101,21 @@ def test_compose_override_turns_factcg_on_without_weakening_hardening() -> None:
     assert service["environment"]["ATTRACTOR_STANCE_BACKEND"] == "factcg"
     weakening = {"ports", "read_only", "cap_add", "privileged", "security_opt", "user", "tmpfs"}
     assert not weakening & set(service)
+
+
+def test_smoke_workflow_proves_offline_hardened_and_fail_closed_runs() -> None:
+    workflow = yaml.safe_load(SMOKE_WORKFLOW.read_text(encoding="utf-8"))
+    script = "\n".join(
+        step.get("run", "") for step in workflow["jobs"]["factcg-image-smoke"]["steps"]
+    )
+    # Offline: a container with no network at all still loads the model and answers
+    # exactly like the networked one.
+    assert "--network none" in script
+    assert "offline == first" in script
+    # Fail closed: without the model files the API answers 503, never a rule-only verdict.
+    assert "ATTRACTOR_FACTCG_MODEL_DIR=/tmp/no-model" in script
+    assert '= "HTTP 503"' in script
+    for flag in ("--read-only", "--cap-drop ALL", "no-new-privileges:true", "--memory 4g"):
+        assert script.count(flag) >= 2, flag
+    assert 'id -u)" != "0"' in script
+    assert "not an accuracy measurement" in script
