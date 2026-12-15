@@ -946,9 +946,37 @@ def evaluate(
     return report
 
 
+def preregistration_approved(text: str) -> bool:
+    """Accept only one explicit, dated approval status outside quotes and code fences."""
+    from datetime import date
+
+    status_lines: list[str] = []
+    in_fence = False
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            continue
+        if in_fence or stripped.startswith(">"):
+            continue
+        if stripped.startswith("**Estado:**"):
+            status_lines.append(stripped)
+    if len(status_lines) != 1:
+        return False
+    prefix = f"{APPROVAL_LINE} em "
+    line = status_lines[0]
+    if not line.startswith(prefix) or not line.endswith("."):
+        return False
+    try:
+        date.fromisoformat(line[len(prefix) : -1])
+    except ValueError:
+        return False
+    return True
+
+
 def _require_approved_preregistration() -> None:
     text = (ROOT / PREREGISTRATION).read_text(encoding="utf-8")
-    if APPROVAL_LINE not in text:
+    if not preregistration_approved(text):
         raise SystemExit("preregistration is not approved by the maintainer; refusing to run")
 
 

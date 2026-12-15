@@ -233,6 +233,29 @@ def test_evaluate_never_reads_dev_b() -> None:
     assert factcg_v2_eval.evaluate(records, gold, None)["report_sha256"] == first["report_sha256"]
 
 
+def test_preregistration_gate_requires_one_explicit_status_line() -> None:
+    approved = "# Prereg\n\n**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n"
+    assert factcg_v2_eval.preregistration_approved(approved) is True
+
+    proposed_with_instruction = (
+        "# Prereg\n\n**Estado:** PROPOSTA.\n\n"
+        "Troque por `**Estado:** APROVADO pelo mantenedor em AAAA-MM-DD.`.\n"
+    )
+    assert factcg_v2_eval.preregistration_approved(proposed_with_instruction) is False
+
+    quoted = "> **Estado:** APROVADO pelo mantenedor em 2026-11-29.\n"
+    assert factcg_v2_eval.preregistration_approved(quoted) is False
+
+    fenced = "```markdown\n**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n```\n"
+    assert factcg_v2_eval.preregistration_approved(fenced) is False
+
+    duplicate = approved + "**Estado:** PROPOSTA.\n"
+    assert factcg_v2_eval.preregistration_approved(duplicate) is False
+
+    invalid_date = "**Estado:** APROVADO pelo mantenedor em 2026-99-99.\n"
+    assert factcg_v2_eval.preregistration_approved(invalid_date) is False
+
+
 def test_evaluation_refuses_without_maintainer_approval() -> None:
     text = (ROOT / factcg_v2_eval.PREREGISTRATION).read_text(encoding="utf-8")
     if factcg_v2_eval.APPROVAL_LINE not in text:
