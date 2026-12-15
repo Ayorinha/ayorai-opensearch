@@ -13,6 +13,11 @@ from typing import Any
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+try:
+    from .common import atomic_write_bytes
+except ImportError:  # direct script execution
+    from common import atomic_write_bytes
+
 AAD_FIELDS = ("run_id", "split", "model_revision", "shard_id", "dataset_revision", "code_sha")
 
 
@@ -96,9 +101,8 @@ def main() -> None:
     if package.get("split") != "dev" or package.get("shard_id") != args.shard_id:
         raise ValueError("private package metadata does not match requested encryption context")
     envelope = encrypt_bytes(args.input.read_bytes(), key=key, metadata=metadata)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    serialized = json.dumps(envelope, sort_keys=True, separators=(",", ":"))
-    args.output.write_text(serialized, encoding="utf-8")
+    serialized = json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    atomic_write_bytes(args.output, serialized)
     print(json.dumps({"status": "encrypted", "split": "dev", "shard_id": args.shard_id}))
 
 
