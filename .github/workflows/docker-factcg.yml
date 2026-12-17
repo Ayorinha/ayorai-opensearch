@@ -15,6 +15,10 @@ on:
       - "docker-compose.factcg.yml"
       - "src/ayorai_attractor/verification/factcg_stance.py"
       - "src/ayorai_attractor/verification/stance_backend.py"
+      - "src/ayorai_attractor/verification/stance.py"
+      - "src/ayorai_attractor/verification/document_check.py"
+      - "src/ayorai_attractor/verification/extraction.py"
+      - "src/ayorai_attractor/verification/models.py"
       - "src/ayorai_attractor/api/**"
       - ".github/workflows/docker-factcg.yml"
   workflow_dispatch:
