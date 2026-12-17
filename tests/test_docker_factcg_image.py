@@ -17,6 +17,16 @@ INFERENCE_LOCK = ROOT / "requirements-phase1b-inference.txt"
 COMPOSE_OVERRIDE = ROOT / "docker-compose.factcg.yml"
 SMOKE_WORKFLOW = ROOT / ".github" / "workflows" / "docker-factcg.yml"
 
+FACTCG_RUNTIME_PATHS = {
+    "src/ayorai_attractor/verification/factcg_stance.py",
+    "src/ayorai_attractor/verification/stance_backend.py",
+    "src/ayorai_attractor/verification/stance.py",
+    "src/ayorai_attractor/verification/document_check.py",
+    "src/ayorai_attractor/verification/extraction.py",
+    "src/ayorai_attractor/verification/models.py",
+    "src/ayorai_attractor/api/**",
+}
+
 
 def _lock_entries(path: Path) -> dict[str, str]:
     """Package name -> its full requirement block (version line plus hash lines)."""
@@ -105,6 +115,9 @@ def test_compose_override_turns_factcg_on_without_weakening_hardening() -> None:
 
 def test_smoke_workflow_proves_offline_hardened_and_fail_closed_runs() -> None:
     workflow = yaml.safe_load(SMOKE_WORKFLOW.read_text(encoding="utf-8"))
+    triggers = workflow.get("on", workflow.get(True, {}))
+    paths = set(triggers["pull_request"]["paths"])
+    assert FACTCG_RUNTIME_PATHS <= paths
     script = "\n".join(
         step.get("run", "") for step in workflow["jobs"]["factcg-image-smoke"]["steps"]
     )
