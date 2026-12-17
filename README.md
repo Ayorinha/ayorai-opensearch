@@ -19,6 +19,8 @@
 
 **Site oficial:** [ayorinha.github.io/ayorai-opensearch](https://ayorinha.github.io/ayorai-opensearch/) · [Guia de auditoria de inteligência artificial](https://ayorinha.github.io/ayorai-opensearch/auditoria-de-inteligencia-artificial/) · [Como detectar alucinações de IA](https://ayorinha.github.io/ayorai-opensearch/alucinacao-de-ia/)
 
+**English:** [README.en.md](README.en.md) · [Governança](GOVERNANCE.md)
+
 [Entenda o projeto](#o-que-é) · [Como funciona](#como-funciona) · [Estado e limites](#o-que-está-comprovado-hoje) · [Documentação](docs/INDEX.md) · [Instalação](#começar)
 
 </div>
