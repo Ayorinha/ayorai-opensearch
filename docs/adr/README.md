@@ -18,6 +18,7 @@
 | ADR-012 | Escopos, expiração e revogação sem reinício das chaves de API | Accepted — decisão do mantenedor em 2026-11-21 (DEC-031); implementada em `api/keys.py` e `api/auth.py` (ver ROADMAP §2) | 2026-11-21 | [`docs/adr/ADR-012-api-key-scopes-expiry-revocation.md`](ADR-012-api-key-scopes-expiry-revocation.md) |
 | ADR-013 | Tenant distinto de principal | Accepted — decisão do mantenedor em 2026-11-22 (DEC-032); implementada em `api/keys.py`, `api/auth.py`, `audit_store.py` e `auditlog/store.py` (ver ROADMAP §2) | 2026-11-22 | [`docs/adr/ADR-013-tenant.md`](ADR-013-tenant.md) |
 | ADR-014 | Leitura C10 do FactCG (janelas de 1.000 palavras): rejeitada | Rejected — decisão do mantenedor em 2026-12-04; a C10 não foi confirmada no TEST e o C0 continua como baseline oficial | 2026-12-04 | [`docs/adr/ADR-014-factcg-c10-reading.md`](ADR-014-factcg-c10-reading.md) |
+| ADR-015 | FactCG como classificador auxiliar opcional de evidências no `/v1/check` e no `/v2/audit` | Accepted — decisão do mantenedor em 2026-12-18 (DEC-039); componente opcional, desligado por padrão | 2026-12-13 | [`docs/adr/ADR-015-factcg-optional-stance-component.md`](ADR-015-factcg-optional-stance-component.md) |
 
 ## Regras de manutenção
 
