@@ -2,7 +2,7 @@ import hashlib
 import json
 import logging
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -72,7 +72,11 @@ from ayorai_attractor.verification.check_models import (
     FieldsResponse,
     adjudication_sha256,
 )
-from ayorai_attractor.verification.document_check import CheckDocumentInput, check_documents
+from ayorai_attractor.verification.document_check import (
+    CheckDocumentInput,
+    DocumentCheckResult,
+    check_documents,
+)
 from ayorai_attractor.verification.document_ingest import (
     DocumentIngestError,
     IngestedDocument,
@@ -89,6 +93,12 @@ from ayorai_attractor.verification.judge2 import adjudicate
 from ayorai_attractor.verification.judge2.explanations import explain_canonical_result
 from ayorai_attractor.verification.models import Evidence, Verdict
 from ayorai_attractor.verification.response import ResponsePolicy
+from ayorai_attractor.verification.stance import StanceDetector
+from ayorai_attractor.verification.stance_backend import (
+    StanceBackendConfigurationError,
+    configured_stance_detector,
+    validate_stance_backend_configuration,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +116,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     max_inflight_from_env()
     inflight_scope_from_env()
     validate_verify_log_configuration()
+    # ADR-015: an unknown stance backend must not start the service; no model loads.
+    validate_stance_backend_configuration()
     configure_logging()
     try:
         yield
@@ -517,11 +529,7 @@ def check(request: CheckRequest) -> CheckResponse:
                 source_sha256=ingested.source_sha256,
             )
         )
-    result = check_documents(
-        inputs,
-        claims=request.claims,
-        answer=request.answer,
-    )
+    result = _check_with_configured_stance(inputs, claims=request.claims, answer=request.answer)
     return CheckResponse.model_validate(
         {
             "trace_id": result.trace_id,
@@ -543,6 +551,32 @@ def check(request: CheckRequest) -> CheckResponse:
             "summary": result.summary,
         }
     )
+
+
+def _stance_detector_or_503() -> StanceDetector | None:
+    """ADR-015: the configured stance detector; ``None`` keeps the default rules path."""
+    try:
+        return configured_stance_detector()
+    except StanceBackendConfigurationError as exc:
+        raise HTTPException(status_code=503, detail="Stance backend unavailable.") from exc
+
+
+def _check_with_configured_stance(
+    documents: Sequence[CheckDocumentInput],
+    *,
+    claims: Sequence[str] | None,
+    answer: str | None,
+) -> DocumentCheckResult:
+    """Run ``check_documents`` with the configured detector; fail closed with 503."""
+    from ayorai_attractor.verification.factcg_stance import StanceBackendUnavailable
+
+    detector = _stance_detector_or_503()
+    if detector is None:
+        return check_documents(documents, claims=claims, answer=answer)
+    try:
+        return check_documents(documents, claims=claims, answer=answer, stance_detector=detector)
+    except StanceBackendUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Stance backend unavailable.") from exc
 
 
 def _independent_documents(response: SearchResponse) -> list[CheckDocumentInput]:
@@ -608,7 +642,7 @@ def audit_v2(request: AuditV2Request, http_request: Request) -> AuditV2Response:
     digests: list[dict[str, Any]] = []
     results: list[dict[str, Any]] = []
     if claims_source != "none" and documents:
-        result = check_documents(documents, claims=claims, answer=answer)
+        result = _check_with_configured_stance(documents, claims=claims, answer=answer)
         check_trace_id, engine_info, digests = (
             result.trace_id,
             dict(result.engine),
