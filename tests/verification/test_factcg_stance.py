@@ -6,6 +6,7 @@ required. The real backend is exercised only for its fail-closed paths.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 from pathlib import Path
 from typing import Any
@@ -229,6 +230,68 @@ def test_backend_downloads_only_inference_files(
     assert "tokenizer.json" in patterns
     assert not any(pattern.endswith((".ckpt", ".bin", ".pt", ".pkl")) for pattern in patterns)
     assert not any("*" in pattern for pattern in patterns)
+
+
+def _fake_model_dir(tmp_path: Path) -> dict[str, str]:
+    hashes = {}
+    for name in factcg_stance.FACTCG_FILE_SHA256:
+        (tmp_path / name).write_bytes(name.encode())
+        hashes[name] = hashlib.sha256(name.encode()).hexdigest()
+    return hashes
+
+
+def test_pinned_file_hashes_cover_exactly_the_downloaded_files() -> None:
+    assert set(factcg_stance.FACTCG_FILE_SHA256) == set(factcg_stance.FACTCG_ALLOW_PATTERNS)
+    # model.safetensors is an LFS object: its SHA-256 is the Hub's LFS object ID.
+    assert factcg_stance.FACTCG_FILE_SHA256["model.safetensors"] == (
+        "379a343d1ca25c9dfe24ae149f76cc958ea4f09c00dae88bd49bbbf58c749d5e"
+    )
+
+
+def test_verify_files_accepts_matching_and_rejects_altered_or_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(factcg_stance, "FACTCG_FILE_SHA256", _fake_model_dir(tmp_path))
+    factcg_stance.verify_factcg_files(tmp_path)
+    (tmp_path / "model.safetensors").write_bytes(b"tampered")
+    with pytest.raises(RuntimeError, match="unexpected SHA-256: model.safetensors"):
+        factcg_stance.verify_factcg_files(tmp_path)
+    (tmp_path / "model.safetensors").unlink()
+    with pytest.raises(RuntimeError, match="missing: model.safetensors"):
+        factcg_stance.verify_factcg_files(tmp_path)
+
+
+def test_real_pinned_hashes_reject_a_fake_directory(tmp_path: Path) -> None:
+    _fake_model_dir(tmp_path)
+    with pytest.raises(RuntimeError, match="unexpected SHA-256"):
+        factcg_stance.verify_factcg_files(tmp_path)
+
+
+def _no_hub_modules(name: str) -> object:
+    if name == "huggingface_hub":
+        raise AssertionError("the Hub must not be used with a local model directory")
+    return object()
+
+
+def test_local_model_directory_never_touches_the_hub_and_fails_closed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _fake_model_dir(tmp_path)  # right names, wrong contents for the pinned hashes
+    monkeypatch.setenv(factcg_stance.FACTCG_MODEL_DIR_ENV, str(tmp_path))
+    monkeypatch.setattr(factcg_stance.importlib, "import_module", _no_hub_modules)
+    with pytest.raises(StanceBackendUnavailable, match="failed to load"):
+        FactCGBackend().support_score("claim", "passage")
+
+
+def test_local_model_directory_serves_only_the_pinned_revision(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(factcg_stance.FACTCG_MODEL_DIR_ENV, str(tmp_path))
+    monkeypatch.setattr(factcg_stance.importlib, "import_module", _no_hub_modules)
+    backend = FactCGBackend(revision="1" * 40)
+    with pytest.raises(StanceBackendUnavailable) as caught:
+        backend.support_score("claim", "passage")
+    assert "pinned revision" in str(caught.value.__cause__)
 
 
 # --- configuration (ATTRACTOR_STANCE_BACKEND) --------------------------------------

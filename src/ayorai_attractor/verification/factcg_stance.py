@@ -30,6 +30,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import os
 import re
 import threading
 import unicodedata
@@ -71,7 +72,41 @@ FACTCG_ALLOW_PATTERNS: Final = (
     "spm.model",
 )
 
+# SHA-256 of each inference file at FACTCG_REVISION, read on 2026-12-13 from the
+# Hugging Face snapshot (model.safetensors matches its LFS object ID). Every load of the
+# pinned revision checks them, from the Hub cache or from a local directory.
+FACTCG_FILE_SHA256: Final = {
+    "config.json": "6cd7a7f11c44516a4a8e4378514ee0c18e4bf5fa252857fd56254db2e4279184",
+    "model.safetensors": "379a343d1ca25c9dfe24ae149f76cc958ea4f09c00dae88bd49bbbf58c749d5e",
+    "tokenizer.json": "05402ffae6dd382a8491b1d29bfc139bec5d332662e86a026f433ce54c25c202",
+    "tokenizer_config.json": "557b3d33d3f41b81ad769244e506549e98a1857d41dd58160aacd4d98d710b5a",
+    "special_tokens_map.json": "9463f61e1b109a8eb4688b829260d7c6b1e6dff04c98ff7269bb89e2b92369b9",
+    "added_tokens.json": "dc046d04c9b0ada7ae6f1dc89c465801799acdf0c9a6aab8c15a1b2d5ca4e91f",
+    "spm.model": "c679fbf93643d19aab7ee10c0b99e460bdbc02fedf34b92b05af343b4af586fd",
+}
+# Optional local directory with exactly the files above (the FactCG Docker image sets it):
+# no Hub access at all, and the directory may be read-only.
+FACTCG_MODEL_DIR_ENV: Final = "ATTRACTOR_FACTCG_MODEL_DIR"
+
 _COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_factcg_files(model_dir: Path) -> None:
+    """Fail closed unless every pinned inference file is present with its SHA-256."""
+    for name, expected in FACTCG_FILE_SHA256.items():
+        path = model_dir / name
+        if not path.is_file():
+            raise RuntimeError(f"FactCG file missing: {name}")
+        if _file_sha256(path) != expected:
+            raise RuntimeError(f"FactCG file has an unexpected SHA-256: {name}")
 
 
 class StanceBackendUnavailable(RuntimeError):
@@ -139,22 +174,35 @@ class FactCGBackend:
         with self._lock:
             if self._loaded is not None:
                 return self._loaded
+            local_dir = os.getenv(FACTCG_MODEL_DIR_ENV, "").strip()
+            pinned = (self.model_id, self.revision) == (FACTCG_MODEL_ID, FACTCG_REVISION)
             try:
                 torch = importlib.import_module("torch")
                 transformers = importlib.import_module("transformers")
-                hub = importlib.import_module("huggingface_hub")
+                hub = None if local_dir else importlib.import_module("huggingface_hub")
             except ImportError as exc:
                 raise StanceBackendUnavailable(
                     "install the optional 'nli' extra to use the FactCG stance backend"
                 ) from exc
             try:
-                model_dir = Path(
-                    hub.snapshot_download(
-                        repo_id=self.model_id,
-                        revision=self.revision,
-                        allow_patterns=list(FACTCG_ALLOW_PATTERNS),
+                if local_dir:
+                    if not pinned:
+                        raise RuntimeError(
+                            "a local FactCG directory serves only the pinned revision"
+                        )
+                    model_dir = Path(local_dir)
+                else:
+                    if hub is None:  # unreachable: hub is imported without local_dir
+                        raise RuntimeError("huggingface_hub is required")
+                    model_dir = Path(
+                        hub.snapshot_download(
+                            repo_id=self.model_id,
+                            revision=self.revision,
+                            allow_patterns=list(FACTCG_ALLOW_PATTERNS),
+                        )
                     )
-                )
+                if pinned:
+                    verify_factcg_files(model_dir)
                 if not (model_dir / "tokenizer.json").is_file():
                     raise RuntimeError("the pinned FactCG revision has no tokenizer.json")
                 # Loaded from the revision's own tokenizer.json: identical encodings under

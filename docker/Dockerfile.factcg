@@ -1,0 +1,74 @@
+# Optional image with the FactCG stance component (ADR-015). Built from the same pinned
+# base and the same hash-locked runtime as docker/Dockerfile, plus:
+#   * torch 2.14.0+cpu (requirements-phase1b-torch-cpu.txt, official CPU index);
+#   * transformers and its stack (docker/requirements-factcg.lock);
+#   * the FactCG inference files at the pinned revision, checked against their SHA-256
+#     at build time and again at every load (ATTRACTOR_FACTCG_MODEL_DIR).
+#
+# The image does NOT turn FactCG on: ATTRACTOR_STANCE_BACKEND stays unset (rules) until
+# the operator sets it (see docker-compose.factcg.yml). Building this image is an
+# engineering step, not evidence of accuracy: the served path with FactCG has not been
+# measured (ADR-015 §5).
+FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    ATTRACTOR_FACTCG_MODEL_DIR=/opt/models/factcg \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    HF_HUB_DISABLE_TELEMETRY=1
+
+# Same Debian security updates as docker/Dockerfile.
+RUN apt-get update --error-on=any \
+    && apt-get upgrade --yes --no-install-recommends \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY pyproject.toml README.md LICENSE ./
+COPY docker/requirements.lock docker/requirements-factcg.lock ./docker/
+COPY requirements-phase1b-torch-cpu.txt ./docker/requirements-torch-cpu.lock
+COPY src ./src
+
+# Hash-locked wheels only. torch first, from the CPU index, without dependencies; then
+# the image lock plus the FactCG lock from PyPI (every package pinned with hashes);
+# `pip check` proves the combined set is consistent.
+RUN pip install --no-cache-dir --require-hashes --only-binary=:all: --no-deps \
+        --index-url https://download.pytorch.org/whl/cpu -r docker/requirements-torch-cpu.lock \
+    && pip install --no-cache-dir --require-hashes --only-binary=:all: \
+        -r docker/requirements.lock -r docker/requirements-factcg.lock \
+    && pip install --no-cache-dir --no-deps --no-build-isolation . \
+    && pip check
+
+# FactCG inference files only (never the 5.2 GB pickle checkpoint), at the pinned
+# revision, then the pinned SHA-256 of every file. The Hub is reachable only during the
+# build; at run time the image is offline.
+RUN HF_HUB_OFFLINE=0 python -c "import os; \
+from huggingface_hub import snapshot_download; \
+from ayorai_attractor.verification.factcg_stance import FACTCG_ALLOW_PATTERNS, FACTCG_MODEL_ID, FACTCG_REVISION; \
+snapshot_download(repo_id=FACTCG_MODEL_ID, revision=FACTCG_REVISION, allow_patterns=list(FACTCG_ALLOW_PATTERNS), local_dir=os.environ['ATTRACTOR_FACTCG_MODEL_DIR'])" \
+    && rm -rf "${ATTRACTOR_FACTCG_MODEL_DIR}/.cache" /root/.cache \
+    && python -c "from pathlib import Path; import os; \
+from ayorai_attractor.verification.factcg_stance import verify_factcg_files; \
+verify_factcg_files(Path(os.environ['ATTRACTOR_FACTCG_MODEL_DIR'])); print('FactCG files verified')" \
+    && chmod -R a-w,a+rX /opt/models
+
+RUN groupadd --system attractor \
+    && useradd --system --gid attractor --home-dir /app --shell /usr/sbin/nologin attractor \
+    && mkdir -p /app/.attractor \
+    && chown -R attractor:attractor /app \
+    # The runtime never installs packages: drop pip and the setuid/setgid bits. torch
+    # and transformers need setuptools and packaging, so they stay (unlike the base image).
+    && python -m pip uninstall --yes pip wheel \
+    && find / -xdev -perm /6000 -type f -exec chmod a-s {} +
+
+USER attractor
+
+EXPOSE 8000
+
+# The first FactCG request loads and hashes the model (seconds); /health stays liveness.
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read()"]
+
+CMD ["sh", "-c", "exec uvicorn ayorai_attractor.api.app:app --host 0.0.0.0 --port 8000 --lifespan on --no-access-log --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-127.0.0.1}\""]
