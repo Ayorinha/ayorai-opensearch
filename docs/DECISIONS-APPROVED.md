@@ -127,6 +127,18 @@ As quatro que restavam pendentes nesse registro (DEC-001, DEC-003, DEC-004 e DEC
   - autorização expressa do mantenedor para o gasto.
 - **Consequências:** até lá, `received_at` e os checkpoints têm hora declarada pelo operador, e não se afirma hora certificada.
 
+## DEC-039 — FactCG como componente opcional de stance (ADR-015)
+
+- **Data da decisão:** 2026-12-18
+- **Decisor e mantenedor:** Anderson Leon Ayora
+- **Forma:** respostas escritas do mantenedor às três perguntas do §7 da ADR-015, cada uma com a opção recomendada escolhida. A implementação como componente opcional e desligado por padrão já havia sido autorizada por escrito em 2026-12-13.
+- **Decisão:**
+  1. No modo `factcg`, a exigência de cobertura lexical mínima (`MIN_SUPPORT_COVERAGE`) não se aplica a SUPPORTS, **como opção experimental**, até a medição do item 3. O modo `rules` e o valor da constante não mudam.
+  2. A ADR-015 passa de Proposed a Accepted.
+  3. Fica autorizado **preparar** o pré-registro de uma medição só no DEV do caminho servido (`/v1/check` com `factcg`). Executá-la depende de nova aprovação do mantenedor sobre o texto do pré-registro.
+- **Registro:** [ADR-015](adr/ADR-015-factcg-optional-stance-component.md).
+- **Limites:** o FactCG continua desligado por padrão, auxiliar e sem autoridade de veredito; o Judge continua sendo a autoridade determinística final. Não altera Judge, Golden, RGC, limiares protegidos, pré-registros, protocolos nem resultados publicados. Não autoriza nova leitura do TEST nem afirmação de acurácia do caminho servido.
+
 ## DEC-034 — Identidades repetidas no DEV fixado da Phase 1b (P3/A1)
 
 - **Data da decisão:** 2026-11-28
