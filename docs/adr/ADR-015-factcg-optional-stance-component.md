@@ -1,6 +1,6 @@
 # ADR-015: FactCG como classificador auxiliar opcional de evidências no `/v1/check` e no `/v2/audit`
 
-- **Status:** Proposed. Implementação autorizada pelo mantenedor em 2026-12-13 como componente opcional e desligado por padrão. A aceitação desta ADR é decisão do mantenedor e ainda não foi registrada em `docs/DECISIONS-APPROVED.md`.
+- **Status:** Accepted em 2026-12-18 pelo mantenedor ([DEC-039](../DECISIONS-APPROVED.md#dec-039--factcg-como-componente-opcional-de-stance-adr-015)). A implementação foi autorizada em 2026-12-13 como componente opcional e desligado por padrão.
 - **Data:** 2026-12-13
 - **Decisor:** Anderson Leon Ayora
 - **Relaciona-se com:**
@@ -49,7 +49,7 @@ Legenda: **FATO** (verificado no repositório ou em fonte citada), **INFERÊNCIA
 4. **Limiar de 0,5:** é a condição oficial do FactCG e do ranking (C0 com limiar fixo). Nenhum limiar é ajustado, e nenhum limiar por dataset é usado.
 5. **Cobertura lexical:** no modo `factcg`, a exigência de 80% de cobertura lexical (`MIN_SUPPORT_COVERAGE`) **não** é aplicada, porque o FactCG substitui a cobertura lexical como critério de suporte.
    - O valor da constante não muda, e o modo `rules` continua aplicando-a.
-   - **Ponto para decisão do mantenedor** (§7, item 1).
+   - **Decidido em 2026-12-18** (§7, item 1): dispensa aceita só como opção experimental, até a medição pré-registrada no DEV.
 6. **Protocolo de entrada idêntico ao oficial** (`factcg-deberta-official`, `scripts/benchmarks/phase1b/protocols.py`):
    - modelo de instrução copiado do FactCG;
    - `pad_token = eos_token`;
@@ -109,11 +109,15 @@ Por coerência com o portão de licença do ADR-008, o backend é registrado com
 | Ligar por padrão | Muda o comportamento e o custo de todas as instalações sem medição do caminho servido |
 | Usar no `/v1/verify` | Essa rota recebe os stances do chamador por contrato (ADR-009, ADR-011) |
 
-## 7. Pontos para decisão do mantenedor
+## 7. Decisões do mantenedor (2026-12-18)
 
-1. Aceitar a dispensa da cobertura lexical no modo `factcg` (§2, item 5), ou exigir uma cobertura mínima menor (o que seria um novo limiar, sujeito a pré-registro).
-2. Aceitar esta ADR (Proposed → Accepted) e registrar a decisão em `DECISIONS-APPROVED.md`.
-3. Autorizar o pré-registro e a execução no DEV do caminho servido (`/v1/check` com `factcg`) antes de qualquer afirmação de acurácia.
+Respostas escritas do mantenedor às três perguntas, cada uma com a opção recomendada. Registro: [DEC-039](../DECISIONS-APPROVED.md#dec-039--factcg-como-componente-opcional-de-stance-adr-015).
+
+1. **Cobertura lexical no modo `factcg`:** dispensa aceita **como opção experimental**. Vale só quando o operador escolhe `factcg`; o modo `rules` e o valor de `MIN_SUPPORT_COVERAGE` não mudam. A ressalva vale até a medição pré-registrada do item 3.
+2. **Status desta ADR:** Proposed → **Accepted**.
+3. **Medição do caminho servido:** autorizado **preparar** o pré-registro de uma medição **só no DEV** do `/v1/check` com `factcg`. A execução depende de nova aprovação do mantenedor sobre o texto do pré-registro. O TEST não é usado.
+
+Estas decisões não autorizam afirmar acurácia do caminho servido, ligar o FactCG por padrão nem alterar limiares.
 
 ## 8. Consequências
 
