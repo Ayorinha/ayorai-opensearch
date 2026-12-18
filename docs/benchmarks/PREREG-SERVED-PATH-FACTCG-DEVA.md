@@ -1,6 +1,6 @@
 # Pré-registro — caminho servido do `/v1/check` com FactCG, no DEV-A
 
-**Estado:** PROPOSTO, aguardando aprovação do mantenedor. Nada foi executado.
+**Estado:** APROVADO pelo mantenedor em 2026-12-18.
 
 Preparação autorizada pelo mantenedor em 2026-12-18 (ADR-015 §7, item 3; DEC-039). A
 execução depende de nova aprovação deste texto. Não altera o FactCG oficial, seus
