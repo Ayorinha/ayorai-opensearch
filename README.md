@@ -163,6 +163,8 @@ O [Status técnico](docs/STATUS.md) é a referência para entregas, verificaçõ
 
 ## Começar
 
+**Veja funcionando:** [caso de uso — auditoria de uma resposta de IA sobre um contrato público](examples/caso-contrato-publico/README.md).
+
 Requer Python 3.11, 3.12 ou 3.13.
 
 ```bash
