@@ -1,0 +1,23 @@
+{
+  "descricao": "Cenário sintético: um assistente de IA resume a contratação de uma reforma escolar. Município, empresa, escola, valores e datas são fictícios.",
+  "pergunta": "Resuma a contratação da reforma da Escola Municipal Jardim das Flores.",
+  "resposta_da_ia": "A Construtora Vale Firme Ltda. venceu a concorrência para reformar a Escola Municipal Jardim das Flores. O contrato foi assinado em 12 de março de 2026, tem valor global de R$ 1.850.000,00 e prazo de execução de 180 dias. Cinco empresas apresentaram propostas. A obra inclui a construção de uma quadra coberta.",
+  "documentos": [
+    {
+      "id": "extrato-contrato-047-2026",
+      "text": "Extrato do Contrato nº 047/2026. Contratante: Município de Serra Alta. Contratada: Construtora Vale Firme Ltda. Objeto: reforma da Escola Municipal Jardim das Flores. Valor global: R$ 1.850.000,00. Prazo de execução: 240 dias. Assinatura: 12 de março de 2026."
+    },
+    {
+      "id": "ata-sessao-publica",
+      "text": "Ata da sessão pública da Concorrência nº 9/2026 do Município de Serra Alta. Três empresas apresentaram propostas. A Construtora Vale Firme Ltda. venceu com proposta de R$ 1.850.000,00 para a reforma da Escola Municipal Jardim das Flores. A sessão foi realizada em 20 de fevereiro de 2026."
+    }
+  ],
+  "afirmacoes": [
+    {"texto": "A Construtora Vale Firme Ltda. venceu a concorrência.", "esperado": "apoiada", "motivo": "a ata registra a vitória"},
+    {"texto": "O contrato foi assinado em 12 de março de 2026.", "esperado": "apoiada", "motivo": "o extrato traz a data de assinatura"},
+    {"texto": "O valor global do contrato é de R$ 1.850.000,00.", "esperado": "apoiada", "motivo": "o extrato e a ata trazem o valor"},
+    {"texto": "O prazo de execução é de 180 dias.", "esperado": "refutada", "motivo": "o extrato diz 240 dias"},
+    {"texto": "Cinco empresas apresentaram propostas.", "esperado": "refutada", "motivo": "a ata diz três empresas"},
+    {"texto": "A obra inclui a construção de uma quadra coberta.", "esperado": "sem evidência", "motivo": "nenhum documento menciona quadra"}
+  ]
+}
