@@ -90,6 +90,7 @@ Preparação da próxima versão de produto. Nenhuma tag, release ou DOI foi cri
 
 ### Segurança, cadeia de suprimentos e imagem
 - `filelock` 4.2.4 → 4.3.2 na imagem FactCG (`docker/requirements-factcg.lock`) e no ambiente de inferência da Phase 1b (`requirements-phase1b-inference.txt`), e 4.3.1 → 4.3.2 no ambiente protegido. A 4.2.4 tem 30 vulnerabilidades conhecidas na base OSV, corrigidas na 4.3.0 (auditoria local com `pip-audit` em 2026-12-20). Hashes conferidos na PyPI. Inclui a mudança da #676, que não alcançava a imagem FactCG.
+- Correção: o cliente da testemunha (`auditlog/witness_client.py`) e o provider OpenSearch deixam de falhar ao serem criados quando há proxy configurado e o `NO_PROXY` tem um IPv6 entre colchetes, como `[::1]` (o httpx 0.28 e 0.29 levantava `httpx.InvalidURL: Invalid port: ':1]'`). O novo `_http_env.build_client` lê o proxy do ambiente com as mesmas regras do httpx e a mesma confiança em `SSL_CERT_FILE`/`SSL_CERT_DIR`, tira os colchetes do IPv6 e ignora, com aviso no log, uma entrada que o httpx não consiga ler. Testes em `tests/test_http_env.py`.
 - Isolamento dos rótulos gold no benchmark DEV da Phase 1b (P3/A1). Relatório: `docs/audit/P3-A1-HARDENING-2026-11-26.md`. Nenhuma execução DEV/TEST foi feita.
   - **Inferência sem rótulos:** os jobs de inferência recebem só `record_id`, documento, afirmação e coorte, cifrados. O identificador do registro não depende do rótulo.
   - **Caches cifrados à parte:** rótulos gold e scores ficam em caches separados, com chaves distintas, e só são juntados na avaliação.
