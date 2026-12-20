@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from ayorai_attractor._http_env import build_client
 from ayorai_attractor.auditlog.cosignature import key_id, verify_cosignature
 from ayorai_attractor.auditlog.merkle import empty_root, verify_consistency
 from ayorai_attractor.auditlog.note import parse_checkpoint, verify_note
@@ -120,7 +121,7 @@ class WitnessClient:
         self.submission_url = str(parsed_url).rstrip("/") + "/add-checkpoint"
         self.log_verifier_key = log_verifier_key
         self.witness = witness
-        self._client = client or httpx.Client(timeout=timeout)
+        self._client = client or build_client(timeout=timeout)
         self._owns_client = client is None
         self._lock = threading.RLock()
         self._last_checkpoint: str | None = None
