@@ -1824,6 +1824,13 @@ def _numeric_alignment(claim_text: str, evidence_text: str) -> NumericAlignment:
             matched += 1
             flags[f"{kind}_agreement"] = True
             continue
+        if not matches and _labelled_money_agrees(
+            left_value, left_unit, claim_text, evidence_facts, evidence_locale
+        ):
+            # Confirmation only: an unequal labelled amount is never a conflict.
+            matched += 1
+            flags["specific_agreement"] = True
+            continue
         if _confirmed_as_written(
             left, left_unit, claim_locale, evidence_facts, evidence_locale, tolerance
         ):
@@ -1849,6 +1856,39 @@ def _numeric_alignment(claim_text: str, evidence_text: str) -> NumericAlignment:
     if typed_agreement:
         matched += pending_confirmations
     return NumericAlignment(**flags, all_matched=matched == len(claim_facts))
+
+
+def _labelled_money_agrees(
+    left_value: Decimal,
+    left_unit: str,
+    claim_text: str,
+    evidence_facts: list[tuple[str, str, str]],
+    evidence_locale: NumericLocale,
+) -> bool:
+    """A monetary claim value equals an evidence value whose label the claim names.
+
+    The attribute of a value is the nearest content word before it, so "o valor
+    global do contrato é de R$ 1.850.000,00" is read as "contrato" and the field
+    "Valor global: R$ 1.850.000,00" as "global": the same fact, two attributes.
+    The evidence value confirms the claim when it is exactly the same amount in
+    the same currency (and scale) and its label ("global") is a word of the claim.
+    This only confirms: a different amount under such a label is never a
+    contradiction, because "o valor da multa" and "o valor do contrato" share
+    "valor" and are other facts.
+    """
+    currency = left_unit.split(":", 1)[0]
+    if currency not in _CURRENCIES:
+        return False
+    claim_words = {token.casefold() for token in _TOKEN_RE.findall(claim_text)}
+    for right, right_unit, right_attribute in evidence_facts:
+        if right_unit.split(":", 1)[0] != currency or right_attribute == "unknown":
+            continue
+        if right_attribute not in claim_words:
+            continue
+        value = _fact_value(right, right_unit, evidence_locale)
+        if value is not None and value == left_value:
+            return True
+    return False
 
 
 def _confirmed_as_written(
@@ -1967,7 +2007,7 @@ def _date_same_proposition(claim_tokens: set[str], evidence_tokens: set[str]) ->
 class RuleStanceDetector:
     component = "stance_detector.rule"
     model = "rule-fixture"
-    version = "17"
+    version = "18"
 
     @staticmethod
     def _numeric_conflict(claim_text: str, evidence_text: str) -> bool:

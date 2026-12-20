@@ -18,20 +18,20 @@ O script chama o `/v1/check` real, dentro do próprio processo, com o detector d
 | Afirmação da IA | O que os documentos dizem | ATTRACTOR |
 |---|---|---|
 | A Construtora Vale Firme venceu | a ata registra a vitória | **apoiada**, com o trecho da ata |
-| Valor global de R$ 1.850.000,00 | o extrato e a ata trazem o valor | **sem evidência**: limitação (ver abaixo) |
+| Valor global de R$ 1.850.000,00 | o extrato e a ata trazem o valor | **apoiada**, com o trecho do extrato |
 | Prazo de 180 dias | o extrato diz 240 dias | **refutada**, com o trecho do extrato |
 | Cinco empresas apresentaram propostas | a ata diz três | **sem evidência**: limitação (ver abaixo) |
 | A obra inclui uma quadra coberta | nenhum documento menciona | **sem evidência**: a IA inventou, e o sistema não confirma |
 | Assinado em 12/03/2026 | o extrato traz essa data | **sem evidência**: limitação (ver abaixo) |
 
-Conferem com o esperado: **3 de 6**. As divergências que restam ficam publicadas de propósito.
+Conferem com o esperado: **4 de 6**. As divergências que restam ficam publicadas de propósito.
 
 ## O que esta demonstração revelou
 
-A primeira versão (detector de regras v16) conferia **3 de 6** e tinha uma refutação falsa. Cada defeito tem uma correção própria, com testes que o fixam e casos de guarda que não podem mudar; os conjuntos Golden v0 e v0.1 continuam com o mesmo resultado. Estado no detector v17:
+A primeira versão (detector de regras v16) conferia **3 de 6** e tinha uma refutação falsa. Cada defeito tem uma correção própria, com testes que o fixam e casos de guarda que não podem mudar; os conjuntos Golden v0 e v0.1 continuam com o mesmo resultado. Estado no detector v18:
 
 1. **D1 — Refutação falsa por data de outro evento (corrigido no v17).** A ata registra a data da sessão (20/02/2026), e o sistema a comparava com a data de assinatura do contrato (12/03/2026), refutando uma afirmação verdadeira. Agora duas datas diferentes só se contradizem quando as frases tratam do mesmo evento: palavras como "foi", anos e nomes de meses não bastam para isso. "O contrato foi assinado em 15 de março" continua refutando "assinado em 12 de março".
-2. **D2 — Valor em campo "Rótulo: valor" (pendente).** "Valor global: R$ 1.850.000,00" não é lido como apoio: o sistema liga o valor da afirmação à palavra "contrato" e o do extrato à palavra "global". O resultado é abstenção.
+2. **D2 — Valor em campo "Rótulo: valor" (corrigido no v18).** "Valor global: R$ 1.850.000,00" não era lido como apoio, porque o sistema ligava o valor da afirmação à palavra "contrato" e o do extrato à palavra "global". Agora o mesmo valor, na mesma moeda, sob um rótulo que a afirmação usa, confirma. A regra só confirma, nunca refuta: "o valor da multa" e "o valor do contrato" também dividem a palavra "valor" e são fatos diferentes.
 3. **D3 — Contagem de empresas (pendente).** O número "três" é lido, mas não como contagem de empresas, então não há o que comparar com "cinco". O resultado é abstenção, quando os documentos permitiriam refutar.
 
 **Limitação conhecida:** a afirmação sobre a data de assinatura fica sem evidência, não refutada. O extrato diz "Assinatura: 12 de março de 2026" e a afirmação diz "assinado". O filtro de auditoria exige que 80% das palavras da afirmação apareçam no trecho, e "assinado" e "assinatura" são palavras diferentes para ele. Aceitar variações de uma palavra também juntaria "contratado" e "contratante", que num contrato são partes diferentes; por isso depende de decisão do mantenedor.
