@@ -5,6 +5,7 @@ from typing import Any
 
 import httpx
 
+from ayorai_attractor._http_env import build_client
 from ayorai_attractor.hybrid import RankedHit, rrf_fuse
 from ayorai_attractor.providers import _http
 from ayorai_attractor.providers.base import Provider, ProviderResponse, RetrievedSource
@@ -95,7 +96,7 @@ class OpenSearchProvider(Provider):
             headers["Authorization"] = f"ApiKey {self.api_key}"
         limit = _http.MAX_RESPONSE_BYTES
         deadline = time.monotonic() + self.timeout
-        with httpx.Client(
+        with build_client(
             transport=self._transport, timeout=self.timeout, follow_redirects=False
         ) as client:
             with client.stream(
