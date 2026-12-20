@@ -157,3 +157,76 @@ def test_opensearch_search_builds_behind_proxy_with_bracketed_ipv6(proxy_env, mo
         provider.execute("query")
     assert built
     assert not _routes_through_proxy(built[0], "https://[::1]:9200/docs/_search")
+
+
+# --- Matrix: loopback forms, with and without proxy, upper and lower case ------------------
+
+LOOPBACK_TARGETS = (
+    "http://localhost:8000/",
+    "http://127.0.0.1:8000/",
+    "http://[::1]:8000/",
+)
+
+
+@pytest.mark.parametrize(
+    "no_proxy",
+    [
+        "localhost,127.0.0.1,::1",
+        "localhost,127.0.0.1,[::1]",
+        " localhost , 127.0.0.1 , [::1] ",
+        "LOCALHOST,127.0.0.1,[::1]",
+    ],
+)
+def test_loopback_bypasses_proxy_in_every_notation(proxy_env, no_proxy: str) -> None:
+    proxy_env(no_proxy)
+    with build_client() as client:
+        for target in LOOPBACK_TARGETS:
+            assert not _routes_through_proxy(client, target), target
+        assert _routes_through_proxy(client, "https://witness.example/")
+        assert _routes_through_proxy(client, "http://witness.example/")
+
+
+def test_loopback_goes_through_proxy_when_not_excluded(proxy_env) -> None:
+    proxy_env("")
+    with build_client() as client:
+        for target in LOOPBACK_TARGETS:
+            assert _routes_through_proxy(client, target), target
+
+
+def test_without_any_proxy_variable_every_target_is_direct(proxy_env) -> None:
+    proxy_env(None, proxy=None)
+    with build_client() as client:
+        for target in (*LOOPBACK_TARGETS, "https://witness.example/"):
+            assert not _routes_through_proxy(client, target), target
+
+
+def test_lowercase_variables_are_honoured(proxy_env, monkeypatch) -> None:
+    proxy_env(None, proxy=None)
+    monkeypatch.setenv("https_proxy", PROXY)
+    monkeypatch.setenv("no_proxy", "localhost,[::1]")
+    with build_client() as client:
+        assert _routes_through_proxy(client, "https://witness.example/")
+        assert not _routes_through_proxy(client, "https://[::1]/")
+        assert not _routes_through_proxy(client, "https://localhost/")
+
+
+def test_only_https_proxy_leaves_plain_http_direct(proxy_env, monkeypatch) -> None:
+    proxy_env("[::1]", proxy=None)
+    monkeypatch.setenv("HTTPS_PROXY", PROXY)
+    with build_client() as client:
+        assert _routes_through_proxy(client, "https://witness.example/")
+        assert not _routes_through_proxy(client, "http://witness.example/")
+
+
+def test_proxy_url_without_scheme_defaults_to_http(proxy_env) -> None:
+    proxy_env("[::1]", proxy="proxy.internal:3128")
+    assert environment_proxies()["https://"] == "http://proxy.internal:3128"
+
+
+def test_unreachable_proxy_fails_as_transport_error_not_at_construction(proxy_env) -> None:
+    # Building the client never touches the network; a dead proxy surfaces as an
+    # httpx.TransportError on use, which callers already map to provider/witness errors.
+    proxy_env("[::1]", proxy="http://127.0.0.1:9")
+    with build_client(timeout=2.0) as client:
+        with pytest.raises(httpx.TransportError):
+            client.get("https://witness.example/")
