@@ -8,8 +8,9 @@ common (curl accepts them), so a deployment behind a proxy could not build the
 witness or OpenSearch clients at all.
 
 ``build_client`` keeps httpx's own proxy semantics (``HTTP_PROXY``,
-``HTTPS_PROXY``, ``ALL_PROXY``, ``NO_PROXY`` with ``*``, domains, IPv4, IPv6 and
-CIDR ranges) and the ``SSL_CERT_FILE``/``SSL_CERT_DIR`` trust settings. It
+``HTTPS_PROXY``, ``ALL_PROXY``, ``NO_PROXY`` with ``*``, domains, IPv4 and IPv6
+hosts) and the ``SSL_CERT_FILE``/``SSL_CERT_DIR`` trust settings. Like httpx, it
+does not apply CIDR ranges: an entry such as ``10.0.0.0/8`` matches no host. It
 differs only in that it removes the brackets of an IPv6 entry and skips, with a
 warning, an entry httpx cannot parse, instead of refusing to build the client.
 """

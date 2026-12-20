@@ -230,3 +230,9 @@ def test_unreachable_proxy_fails_as_transport_error_not_at_construction(proxy_en
     with build_client(timeout=2.0) as client:
         with pytest.raises(httpx.TransportError):
             client.get("https://witness.example/")
+
+
+def test_cidr_entries_are_not_applied_like_httpx(proxy_env) -> None:
+    proxy_env("10.0.0.0/8")
+    with build_client() as client:
+        assert _routes_through_proxy(client, "https://10.1.2.3/")
