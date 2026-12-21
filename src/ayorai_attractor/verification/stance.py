@@ -1280,35 +1280,19 @@ _ABBREVIATIONS = frozenset(
         "obs",
     }
 )
-_ANAPHORA = frozenset(
-    {
-        "ela",
-        "ele",
-        "elas",
-        "eles",
-        "isso",
-        "isto",
-        "este",
-        "esta",
-        "esse",
-        "essa",
-        "it",
-        "this",
-        "that",
-        "they",
-        "its",
-        "these",
-        "those",
-    }
-)
+# Personal pronouns and "isso"/"isto" only: demonstratives such as "this",
+# "este" or "essa" usually open a new proposition ("This report lists 12 stores").
+_ANAPHORA = frozenset({"ela", "ele", "elas", "eles", "isso", "isto", "it", "they"})
 _LAST_WORD_RE = re.compile(r"([\wÀ-ÿº.]+)[.!?]$")
 
 
-def _sentence_bounds(text: str) -> list[tuple[int, int]] | None:
-    """[start, end) fact-token range of each sentence of `text`, or None.
+def _sentence_bounds(text: str) -> list[tuple[int, int, int]] | None:
+    """(start, end, previous_start) fact-token range of each sentence, or None.
 
-    None means the sentence-wise tokens differ from the whole-text tokens, and
-    the caller falls back to the whole text, as before v20.
+    `previous_start` is the start of the previous sentence when this one opens
+    with an anaphoric pronoun ("A receita subiu. Ela chegou a 12."), else
+    `start`. None means the sentence-wise tokens differ from the whole-text
+    tokens, and the caller falls back to the whole text, as before v20.
     """
     pieces: list[str] = []
     for piece in _ATTRIBUTE_SENTENCE_END_RE.split(text):
@@ -1320,22 +1304,37 @@ def _sentence_bounds(text: str) -> list[tuple[int, int]] | None:
             pieces[-1] = f"{pieces[-1]} {piece}"
         else:
             pieces.append(piece)
-    bounds: list[tuple[int, int]] = []
+    bounds: list[tuple[int, int, int]] = []
     tokens: list[str] = []
     for piece in pieces:
         piece_tokens = _fact_tokens(piece)
-        bounds.append((len(tokens), len(tokens) + len(piece_tokens)))
+        start = len(tokens)
         tokens.extend(piece_tokens)
+        opens_with_pronoun = bool(piece_tokens) and piece_tokens[0] in _ANAPHORA
+        previous = bounds[-1][0] if bounds and opens_with_pronoun else start
+        bounds.append((start, len(tokens), previous))
     if tokens != _fact_tokens(text):
         return None
-    # A sentence that opens with a pronoun pointing back ("A receita subiu. Ela
-    # chegou a 12.") continues the previous one: its numbers may take their
-    # attribute from there.
-    for position in range(1, len(bounds)):
-        start, end = bounds[position]
-        if start < end and tokens[start] in _ANAPHORA:
-            bounds[position] = (bounds[position - 1][0], end)
     return bounds
+
+
+def _attribute_bounds(
+    tokens: list[str], index: int, sentence_bounds: list[tuple[int, int, int]] | None
+) -> tuple[int, int] | None:
+    """Token range where the attribute of the number at `index` may be found.
+
+    The number's own sentence; the previous one too only when the sentence opens
+    with an anaphoric pronoun and the number has no noun of its own after it
+    ("Ela chegou a 12." continues; "They opened 12 stores." does not).
+    """
+    if sentence_bounds is None:
+        return None
+    for start, end, previous in sentence_bounds:
+        if start <= index < end:
+            following = tokens[index + 1] if index + 1 < end else None
+            bare = following is None or following in _SCALES or following in _CURRENCIES
+            return (previous if bare else start, end)
+    return None
 
 
 def _is_number(token: str) -> bool:
@@ -1657,12 +1656,9 @@ def _numeric_facts(text: str, *, skip_bounds: bool = False) -> list[tuple[str, s
         elif unit.startswith(("count:", "measure:")):
             attribute = ":".join(unit.split(":")[:2])
         else:
-            bounds = (
-                next((b for b in sentence_bounds if b[0] <= index < b[1]), None)
-                if sentence_bounds is not None
-                else None
+            attribute = _attribute(
+                tokens, index, entities, _attribute_bounds(tokens, index, sentence_bounds)
             )
-            attribute = _attribute(tokens, index, entities, bounds)
         facts.append((token.replace(" ", ""), unit, attribute))
     return facts
 
