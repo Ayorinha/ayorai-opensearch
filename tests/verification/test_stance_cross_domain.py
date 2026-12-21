@@ -310,7 +310,7 @@ def test_p7_bare_number_is_not_a_year() -> None:
 
 
 def test_detector_version_is_15() -> None:
-    assert RuleStanceDetector.version in {"15", "16", "17", "18", "19"}
+    assert RuleStanceDetector.version in {"15", "16", "17", "18", "19", "20"}
 
 
 # --- AP1: the clause of another year keeps the subject when it opens the sentence ----------

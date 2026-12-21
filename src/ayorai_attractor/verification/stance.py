@@ -1220,6 +1220,123 @@ def _fact_tokens(text: str) -> list[str]:
     return _FACT_TOKEN_RE.findall(normalized.casefold())
 
 
+# Sentence end for attribute lookup: ".", "!" or "?" followed by whitespace, except
+# after an abbreviation or a single letter ("art. 5", "Dr. Silva", "n. 12", "p. 3").
+_ATTRIBUTE_SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
+_ABBREVIATIONS = frozenset(
+    {
+        "art",
+        "arts",
+        "inc",
+        "incs",
+        "par",
+        "al",
+        "n",
+        "nº",
+        "no",
+        "nos",
+        "num",
+        "dr",
+        "dra",
+        "drs",
+        "sr",
+        "sra",
+        "srs",
+        "prof",
+        "profa",
+        "p",
+        "pp",
+        "pág",
+        "pag",
+        "fl",
+        "fls",
+        "cap",
+        "vol",
+        "ed",
+        "etc",
+        "cf",
+        "fig",
+        "sec",
+        "seç",
+        "ltda",
+        "cia",
+        "av",
+        "r",
+        "tel",
+        "mr",
+        "mrs",
+        "ms",
+        "st",
+        "vs",
+        "e.g",
+        "i.e",
+        "jr",
+        "sto",
+        "sta",
+        "min",
+        "máx",
+        "max",
+        "aprox",
+        "obs",
+    }
+)
+# Personal pronouns and "isso"/"isto" only: demonstratives such as "this",
+# "este" or "essa" usually open a new proposition ("This report lists 12 stores").
+_ANAPHORA = frozenset({"ela", "ele", "elas", "eles", "isso", "isto", "it", "they"})
+_LAST_WORD_RE = re.compile(r"([\wÀ-ÿº.]+)[.!?]$")
+
+
+def _sentence_bounds(text: str) -> list[tuple[int, int, int]] | None:
+    """(start, end, previous_start) fact-token range of each sentence, or None.
+
+    `previous_start` is the start of the previous sentence when this one opens
+    with an anaphoric pronoun ("A receita subiu. Ela chegou a 12."), else
+    `start`. None means the sentence-wise tokens differ from the whole-text
+    tokens, and the caller falls back to the whole text, as before v20.
+    """
+    pieces: list[str] = []
+    for piece in _ATTRIBUTE_SENTENCE_END_RE.split(text):
+        match = _LAST_WORD_RE.search(pieces[-1]) if pieces else None
+        if match is not None and (
+            match.group(1).casefold().rstrip(".") in _ABBREVIATIONS
+            or len(match.group(1).rstrip(".")) == 1
+        ):
+            pieces[-1] = f"{pieces[-1]} {piece}"
+        else:
+            pieces.append(piece)
+    bounds: list[tuple[int, int, int]] = []
+    tokens: list[str] = []
+    for piece in pieces:
+        piece_tokens = _fact_tokens(piece)
+        start = len(tokens)
+        tokens.extend(piece_tokens)
+        opens_with_pronoun = bool(piece_tokens) and piece_tokens[0] in _ANAPHORA
+        previous = bounds[-1][0] if bounds and opens_with_pronoun else start
+        bounds.append((start, len(tokens), previous))
+    if tokens != _fact_tokens(text):
+        return None
+    return bounds
+
+
+def _attribute_bounds(
+    tokens: list[str], index: int, sentence_bounds: list[tuple[int, int, int]] | None
+) -> tuple[int, int] | None:
+    """Token range where the attribute of the number at `index` may be found.
+
+    The number's own sentence; the previous one too only when the sentence opens
+    with an anaphoric pronoun and the number has no noun of its own after it
+    ("Ela chegou a 12." continues; "They opened 12 stores." does not).
+    """
+    if sentence_bounds is None:
+        return None
+    for start, end, previous in sentence_bounds:
+        if start <= index < end:
+            following = tokens[index + 1] if index + 1 < end else None
+            bare = following is None or following in _SCALES or following in _CURRENCIES
+            return (previous if bare else start, end)
+    return None
+
+
 def _is_number(token: str) -> bool:
     return any(character.isdigit() for character in token)
 
@@ -1245,13 +1362,23 @@ def _currency_and_scale(tokens: list[str], index: int) -> tuple[str, str] | None
     return None
 
 
-def _attribute(tokens: list[str], index: int, entities: set[str]) -> str:
-    """Nearest attribute alias in the clause, else nearest content word before."""
+def _attribute(
+    tokens: list[str],
+    index: int,
+    entities: set[str],
+    bounds: tuple[int, int] | None = None,
+) -> str:
+    """Nearest attribute alias in the sentence, else nearest content word before.
+
+    `bounds` is the [start, end) token range of the number's sentence; words of
+    another sentence never name its attribute ("O índice foi alto. 5 unidades").
+    """
+    low, high = bounds if bounds is not None else (0, len(tokens))
     for distance in range(1, 9):
         for position in (index - distance, index + distance):
-            if 0 <= position < len(tokens) and tokens[position] in _ATTRIBUTE_ALIASES:
+            if low <= position < high and tokens[position] in _ATTRIBUTE_ALIASES:
                 return _ATTRIBUTE_ALIASES[tokens[position]]
-    for position in range(index - 1, max(-1, index - 5), -1):
+    for position in range(index - 1, max(low - 1, index - 5), -1):
         value = tokens[position]
         if (
             not _is_number(value)
@@ -1475,7 +1602,9 @@ def _numeric_facts(text: str, *, skip_bounds: bool = False) -> list[tuple[str, s
     """
     text, name_values = _mask_name_numerals(text)
     quantity_facts, remaining = extract_quantities(_DAY_FINE_RE.sub(" diasmulta ", text))
-    tokens = _fact_tokens(normalize_numerals(remaining))
+    normalized = normalize_numerals(remaining)
+    tokens = _fact_tokens(normalized)
+    sentence_bounds = _sentence_bounds(normalized)
     entities = _entities(text)
     facts: list[tuple[str, str, str]] = [(value, "name", "name") for value in name_values]
     facts.extend(quantity_facts)
@@ -1527,7 +1656,9 @@ def _numeric_facts(text: str, *, skip_bounds: bool = False) -> list[tuple[str, s
         elif unit.startswith(("count:", "measure:")):
             attribute = ":".join(unit.split(":")[:2])
         else:
-            attribute = _attribute(tokens, index, entities)
+            attribute = _attribute(
+                tokens, index, entities, _attribute_bounds(tokens, index, sentence_bounds)
+            )
         facts.append((token.replace(" ", ""), unit, attribute))
     return facts
 
@@ -2009,7 +2140,7 @@ def _date_same_proposition(claim_tokens: set[str], evidence_tokens: set[str]) ->
 class RuleStanceDetector:
     component = "stance_detector.rule"
     model = "rule-fixture"
-    version = "19"
+    version = "20"
 
     @staticmethod
     def _numeric_conflict(claim_text: str, evidence_text: str) -> bool:
