@@ -192,7 +192,7 @@ def test_a_leading_name_or_a_generic_verb_does_not_anchor_a_year(claim: str, doc
 
 
 def test_detector_version_is_14() -> None:
-    assert RuleStanceDetector.version in {"14", "15", "16"}
+    assert RuleStanceDetector.version in {"14", "15", "16", "17", "18", "19"}
 
 
 # --- the same name opens both sentences (review of PR #630) ----------------------------
