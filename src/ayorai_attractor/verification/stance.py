@@ -1110,6 +1110,8 @@ _COUNT_NOUNS: dict[str, str] = {
     "offices": "offices",
     "escritórios": "offices",
     "escritorios": "offices",
+    "companies": "companies",
+    "empresas": "companies",
 }
 _ATTRIBUTE_ALIASES = {
     "receita": "revenue",
@@ -2007,7 +2009,7 @@ def _date_same_proposition(claim_tokens: set[str], evidence_tokens: set[str]) ->
 class RuleStanceDetector:
     component = "stance_detector.rule"
     model = "rule-fixture"
-    version = "18"
+    version = "19"
 
     @staticmethod
     def _numeric_conflict(claim_text: str, evidence_text: str) -> bool:
