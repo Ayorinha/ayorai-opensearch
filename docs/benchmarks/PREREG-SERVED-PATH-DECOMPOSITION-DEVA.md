@@ -1,6 +1,6 @@
 # Pré-registro — decomposição da perda do caminho servido com FactCG, no DEV-A
 
-**Estado:** PROPOSTO. Não aprovado. Nenhuma execução autorizada.
+**Estado:** APROVADO pelo mantenedor em 2026-12-21.
 
 Redação autorizada pelo mantenedor em 2026-12-21. A execução depende da aprovação deste
 texto (seção 10). Não altera o FactCG oficial, seus limiares, o protocolo
