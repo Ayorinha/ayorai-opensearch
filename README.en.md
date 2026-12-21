@@ -80,6 +80,7 @@ The project publishes its results, including negative ones, under pre-registered
 | Rule-based baseline, LLM-AggreFact TEST | Balanced accuracy **49.2%** | Close to chance. Shows why a stronger stance component is needed |
 | FactCG-DeBERTa-L (third-party, MIT, weights unchanged), official LLM-AggreFact TEST, single pre-registered run (4 Dec 2026) | Macro BA **75.62%** at threshold 0.5. It reproduces the published leaderboard line for every dataset (max. difference 0.08 points) | Shows that the project's evaluation pipeline reproduces a public number. **Not** an AYORAI model and **not** a new leaderboard entry |
 | C10 reading variant (1,000-word windows) vs official FactCG protocol, same TEST run | Not confirmed; rejected ([ADR-014](docs/adr/ADR-014-factcg-c10-reading.md)) | A negative result, published |
+| `/v1/check` served path, LLM-AggreFact DEV-A, pre-registered descriptive run (20 Dec 2026) | Macro BA **64.75%** with FactCG vs **56.88%** with the default rules (+7.87 pp, 95% CI +6.70 to +9.03); specificity 90.93% vs 97.55%. The served path loses 9.39 pp against the isolated model (74.14%) | Descriptive DEV estimate, **not** TEST and **not** overall product accuracy ([report](docs/benchmarks/RESULTADO-SERVED-PATH-FACTCG-DEVA.md), in Portuguese) |
 | PT-CP-Audit (152 internal cases on the Brazilian Penal Code) | Directional improvements; not statistically significant | Internal and corpus-specific. **Not** external validation |
 
 What does **not** exist yet:
