@@ -1922,10 +1922,52 @@ class StanceDetector(Protocol):
     ) -> StanceDetectionResult: ...
 
 
+_DATE_PART_WORDS = frozenset(_PT_MONTHS) | frozenset(
+    {
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    }
+)
+
+
+def _date_same_proposition(claim_tokens: set[str], evidence_tokens: set[str]) -> bool:
+    """Whether two different dates can be about the same event.
+
+    A date carries no subject: "o contrato foi assinado em 12 de março de 2026"
+    and "a sessão foi realizada em 20 de fevereiro de 2026" are different facts,
+    although they share "foi" and "2026". Function words, years and month names
+    are part of how any date is written, so they are left out; what remains (the
+    event, the object, an identifier such as "001") must overlap. This test is
+    applied on top of the general same-proposition test, so it only removes
+    contradictions.
+    """
+    subject = {
+        token
+        for token in claim_tokens
+        if token not in _STOPWORDS
+        and token not in _FUNCTION_WORDS
+        and token not in _DATE_PART_WORDS
+        and not _YEAR_TOKEN_RE.fullmatch(token)
+    }
+    if not subject:
+        return False
+    return len(subject & evidence_tokens) / len(subject) >= 0.25
+
+
 class RuleStanceDetector:
     component = "stance_detector.rule"
     model = "rule-fixture"
-    version = "16"
+    version = "17"
 
     @staticmethod
     def _numeric_conflict(claim_text: str, evidence_text: str) -> bool:
@@ -2008,7 +2050,14 @@ class RuleStanceDetector:
                 elif other_entity:
                     stance = Stance.NEUTRAL
                 elif numeric_conflict or (
-                    same_proposition and (date_conflict or negation_conflict or direction_conflict)
+                    same_proposition
+                    and (
+                        negation_conflict
+                        or direction_conflict
+                        # A date carries no subject: the date of another event in the
+                        # passage is not a contradiction (see _date_same_proposition).
+                        or (date_conflict and _date_same_proposition(claim_tokens, evidence_tokens))
+                    )
                 ):
                     stance = Stance.CONTRADICTS
                 elif unverified_structured_fact:
