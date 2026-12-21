@@ -29,7 +29,7 @@
 
 Cada veredito traz o trecho usado, sua posição no documento (caracteres) e a
 postura de cada trecho. O `trace_id` identifica a verificação e é reproduzível:
-`chk_e6be25d8e259e82fa9842d4dbeef1049`.
+`chk_332b060d3196c1ef822af255df63a3d1`.
 
 **1. A Construtora Vale Firme Ltda. venceu a concorrência.** → apoiada (uma fonte)
 
@@ -68,7 +68,7 @@ postura de cada trecho. O `trace_id` identifica a verificação e é reproduzív
 | `trace_identity` | `document-check-trace-3` |
 | `claim_extractor` | `caller` |
 | `passage_selection` | `lexical-top3+best-per-document/max600` |
-| `stance_detector` | `stance_detector.conservative/2(min_coverage=0.8;inner=stance_detector.rule/19)` |
+| `stance_detector` | `stance_detector.conservative/2(min_coverage=0.8;inner=stance_detector.rule/20)` |
 | `judge` | `ADR-002` |
 | `source_independence` | `normalized-content+word5-containment>=0.8` |
 
