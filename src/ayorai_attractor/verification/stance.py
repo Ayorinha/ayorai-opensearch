@@ -1220,6 +1220,124 @@ def _fact_tokens(text: str) -> list[str]:
     return _FACT_TOKEN_RE.findall(normalized.casefold())
 
 
+# Sentence end for attribute lookup: ".", "!" or "?" followed by whitespace, except
+# after an abbreviation or a single letter ("art. 5", "Dr. Silva", "n. 12", "p. 3").
+_ATTRIBUTE_SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
+_ABBREVIATIONS = frozenset(
+    {
+        "art",
+        "arts",
+        "inc",
+        "incs",
+        "par",
+        "al",
+        "n",
+        "nº",
+        "no",
+        "nos",
+        "num",
+        "dr",
+        "dra",
+        "drs",
+        "sr",
+        "sra",
+        "srs",
+        "prof",
+        "profa",
+        "p",
+        "pp",
+        "pág",
+        "pag",
+        "fl",
+        "fls",
+        "cap",
+        "vol",
+        "ed",
+        "etc",
+        "cf",
+        "fig",
+        "sec",
+        "seç",
+        "ltda",
+        "cia",
+        "av",
+        "r",
+        "tel",
+        "mr",
+        "mrs",
+        "ms",
+        "st",
+        "vs",
+        "e.g",
+        "i.e",
+        "jr",
+        "sto",
+        "sta",
+        "min",
+        "máx",
+        "max",
+        "aprox",
+        "obs",
+    }
+)
+_ANAPHORA = frozenset(
+    {
+        "ela",
+        "ele",
+        "elas",
+        "eles",
+        "isso",
+        "isto",
+        "este",
+        "esta",
+        "esse",
+        "essa",
+        "it",
+        "this",
+        "that",
+        "they",
+        "its",
+        "these",
+        "those",
+    }
+)
+_LAST_WORD_RE = re.compile(r"([\wÀ-ÿº.]+)[.!?]$")
+
+
+def _sentence_bounds(text: str) -> list[tuple[int, int]] | None:
+    """[start, end) fact-token range of each sentence of `text`, or None.
+
+    None means the sentence-wise tokens differ from the whole-text tokens, and
+    the caller falls back to the whole text, as before v20.
+    """
+    pieces: list[str] = []
+    for piece in _ATTRIBUTE_SENTENCE_END_RE.split(text):
+        match = _LAST_WORD_RE.search(pieces[-1]) if pieces else None
+        if match is not None and (
+            match.group(1).casefold().rstrip(".") in _ABBREVIATIONS
+            or len(match.group(1).rstrip(".")) == 1
+        ):
+            pieces[-1] = f"{pieces[-1]} {piece}"
+        else:
+            pieces.append(piece)
+    bounds: list[tuple[int, int]] = []
+    tokens: list[str] = []
+    for piece in pieces:
+        piece_tokens = _fact_tokens(piece)
+        bounds.append((len(tokens), len(tokens) + len(piece_tokens)))
+        tokens.extend(piece_tokens)
+    if tokens != _fact_tokens(text):
+        return None
+    # A sentence that opens with a pronoun pointing back ("A receita subiu. Ela
+    # chegou a 12.") continues the previous one: its numbers may take their
+    # attribute from there.
+    for position in range(1, len(bounds)):
+        start, end = bounds[position]
+        if start < end and tokens[start] in _ANAPHORA:
+            bounds[position] = (bounds[position - 1][0], end)
+    return bounds
+
+
 def _is_number(token: str) -> bool:
     return any(character.isdigit() for character in token)
 
@@ -1245,13 +1363,23 @@ def _currency_and_scale(tokens: list[str], index: int) -> tuple[str, str] | None
     return None
 
 
-def _attribute(tokens: list[str], index: int, entities: set[str]) -> str:
-    """Nearest attribute alias in the clause, else nearest content word before."""
+def _attribute(
+    tokens: list[str],
+    index: int,
+    entities: set[str],
+    bounds: tuple[int, int] | None = None,
+) -> str:
+    """Nearest attribute alias in the sentence, else nearest content word before.
+
+    `bounds` is the [start, end) token range of the number's sentence; words of
+    another sentence never name its attribute ("O índice foi alto. 5 unidades").
+    """
+    low, high = bounds if bounds is not None else (0, len(tokens))
     for distance in range(1, 9):
         for position in (index - distance, index + distance):
-            if 0 <= position < len(tokens) and tokens[position] in _ATTRIBUTE_ALIASES:
+            if low <= position < high and tokens[position] in _ATTRIBUTE_ALIASES:
                 return _ATTRIBUTE_ALIASES[tokens[position]]
-    for position in range(index - 1, max(-1, index - 5), -1):
+    for position in range(index - 1, max(low - 1, index - 5), -1):
         value = tokens[position]
         if (
             not _is_number(value)
@@ -1475,7 +1603,9 @@ def _numeric_facts(text: str, *, skip_bounds: bool = False) -> list[tuple[str, s
     """
     text, name_values = _mask_name_numerals(text)
     quantity_facts, remaining = extract_quantities(_DAY_FINE_RE.sub(" diasmulta ", text))
-    tokens = _fact_tokens(normalize_numerals(remaining))
+    normalized = normalize_numerals(remaining)
+    tokens = _fact_tokens(normalized)
+    sentence_bounds = _sentence_bounds(normalized)
     entities = _entities(text)
     facts: list[tuple[str, str, str]] = [(value, "name", "name") for value in name_values]
     facts.extend(quantity_facts)
@@ -1527,7 +1657,12 @@ def _numeric_facts(text: str, *, skip_bounds: bool = False) -> list[tuple[str, s
         elif unit.startswith(("count:", "measure:")):
             attribute = ":".join(unit.split(":")[:2])
         else:
-            attribute = _attribute(tokens, index, entities)
+            bounds = (
+                next((b for b in sentence_bounds if b[0] <= index < b[1]), None)
+                if sentence_bounds is not None
+                else None
+            )
+            attribute = _attribute(tokens, index, entities, bounds)
         facts.append((token.replace(" ", ""), unit, attribute))
     return facts
 
@@ -2009,7 +2144,7 @@ def _date_same_proposition(claim_tokens: set[str], evidence_tokens: set[str]) ->
 class RuleStanceDetector:
     component = "stance_detector.rule"
     model = "rule-fixture"
-    version = "19"
+    version = "20"
 
     @staticmethod
     def _numeric_conflict(claim_text: str, evidence_text: str) -> bool:

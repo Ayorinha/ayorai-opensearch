@@ -83,6 +83,7 @@ Preparação da próxima versão de produto. Nenhuma tag, release ou DOI foi cri
 - **Escopo:** sem treinamento, sem dependência nova, sem ligação com a API e sem mudança no Judge, no Golden ou no RGC. Modelo base fixado em `EuroBERT/EuroBERT-210m@39b51e15`.
 
 ### Detector de posição (stance) por regras
+- v20 (R2): o atributo de um número vem só da sua frase. Antes, "A receita subiu bastante. 12 lojas foram abertas." refutava "A receita foi de 40.", porque o 12 (lojas) era lido como receita; agora há abstenção. Abreviações ("art. 5", "Dr. Silva") não encerram a frase, e uma frase que começa com pronome anafórico ("Ela chegou a 12.") continua a anterior, preservando contradições verdadeiras em duas frases. Golden v0 e v0.1 inalterados. Testes em `tests/verification/test_stance_v20_sentence_attribute.py`.
 - v8, com erros conhecidos fixados em testes (#565).
 - v9: negação restrita às frases da afirmação e negação relatada classificada como neutra (#570).
 - v10: afirmações hipotéticas ou não assertivas e valores-limite ("acima de", "mais de", "superou") não confirmam a afirmação (#585).
