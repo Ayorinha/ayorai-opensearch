@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -144,6 +145,21 @@ def test_verify_rejects_extra_fields_and_invalid_schema_version() -> None:
     assert invalid_version.status_code == 422
 
 
+# DEC-039 (2026-12-22): a 422 never carries the rejected value. The frozen fixtures keep
+# their captured bytes; the expected body is that body without ``input`` in each error,
+# serialized as the server serializes JSON.
+def _without_input(body: str) -> str:
+    payload = json.loads(body)
+    if isinstance(payload, dict) and isinstance(payload.get("detail"), list):
+        payload["detail"] = [
+            {key: value for key, value in error.items() if key != "input"}
+            if isinstance(error, dict)
+            else error
+            for error in payload["detail"]
+        ]
+    return json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
 def test_r1_a_response_bytes_match_pre_policy_baseline() -> None:
     fixture_path = Path(__file__).parent / "fixtures" / "r1-a-response-baseline.json"
     baseline = json.loads(fixture_path.read_text(encoding="utf-8"))
@@ -160,7 +176,9 @@ def test_r1_a_response_bytes_match_pre_policy_baseline() -> None:
         response = client.post("/v1/verify", json=case["request"])
         assert response.status_code == case["expected_status_code"], case["name"]
         assert response.headers["content-type"] == case["expected_content_type"], case["name"]
-        assert response.content.decode("utf-8") == case["expected_body"], case["name"]
+        assert response.content.decode("utf-8") == _without_input(case["expected_body"]), case[
+            "name"
+        ]
 
 
 def test_r1_a_duplicate_claim_ids_return_structured_422() -> None:
@@ -382,7 +400,6 @@ def test_unknown_schema_version_returns_structured_http_422() -> None:
             "type": "literal_error",
             "loc": ["body", "schema_version"],
             "msg": "Input should be 'r1-a'",
-            "input": "r9",
             "ctx": {"expected": "'r1-a'"},
         }
     ]
@@ -412,7 +429,7 @@ def test_r1_a_error_responses_match_pre_r2_a_baseline_byte_for_byte() -> None:
                 "check FastAPI/Pydantic dependency resolution before changing the fixture."
             )
         assert response.status_code == case["status"], failure_context
-        assert response.content.decode("utf-8") == case["body"], failure_context
+        assert response.content.decode("utf-8") == _without_input(case["body"]), failure_context
 
 
 def test_openapi_documents_both_verify_request_contracts() -> None:
@@ -554,3 +571,45 @@ def test_r2_a_abstained_and_invalid_input_explanations_never_emit_verdict() -> N
         assert body["result"]["verdict"] is None
         assert body["technical_explanation"] == body["result"]
         assert any("nenhum veredito factual" in line for line in body["simple_explanation"])
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/v1/verify", {"schema_version": "SECRET-7f3a", "claims": []}),
+        ("/v1/verify", {"schema_version": "r2-a", "claims": "SECRET-7f3a"}),
+        (
+            "/v1/check",
+            {"claims": ["c"], "documents": [{"id": "d", "text": "x", "x": "SECRET-7f3a"}]},
+        ),
+        ("/v1/check", {"claims": "SECRET-7f3a", "documents": []}),
+        ("/v1/fields", {"fields": "SECRET-7f3a"}),
+        ("/v2/audit", {"query": ["SECRET-7f3a"]}),
+    ],
+)
+def test_422_never_echoes_the_rejected_value(path, body, monkeypatch, tmp_path) -> None:
+    """DEC-039: a validation error carries no client data, on every route."""
+    monkeypatch.setenv("ATTRACTOR_AUTH_MODE", "off")
+    monkeypatch.setenv("ATTRACTOR_AUDIT_DB", str(tmp_path / "audit.sqlite3"))
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.post(path, json=body)
+    assert response.status_code == 422, response.text
+    assert "SECRET-7f3a" not in response.text
+    detail = response.json()["detail"]
+    assert detail and all(
+        "input" not in error and {"type", "loc", "msg"} <= set(error) for error in detail
+    )
+
+
+def test_422_for_invalid_utf8_has_no_input(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("ATTRACTOR_AUTH_MODE", "off")
+    monkeypatch.setenv("ATTRACTOR_AUDIT_DB", str(tmp_path / "audit.sqlite3"))
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.post(
+            "/v1/check",
+            content=b'{"claims": ["\xff"]}',
+            headers={"content-type": "application/json"},
+        )
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["type"] == "json_invalid" and "input" not in error
