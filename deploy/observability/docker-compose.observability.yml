@@ -1,0 +1,115 @@
+# Observability for a single server, as a third Compose file on top of the production
+# stack (deploy/observability/README.md):
+#
+#   COMPOSE_FILE=docker-compose.yml:deploy/docker-compose.prod.yml:deploy/observability/docker-compose.observability.yml
+#
+# Prometheus, Alertmanager, a blackbox prober and node-exporter. Every UI is published on
+# 127.0.0.1 only (reach it with an SSH tunnel). cAdvisor, for per-container CPU and
+# memory, is opt-in (profile "containers") because it needs read access to the Docker
+# socket. No secret lives in these files: keys are read from deploy/observability/secrets/.
+#
+# Every image is pinned by digest (official multi-platform index, read on 2026-12-22).
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "5"
+
+services:
+  prometheus:
+    <<: *hardening
+    user: "65534:65534"
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-30d}
+      - --web.listen-address=:9090
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./docker/observability/prometheus-alerts.yml:/etc/prometheus/rules/prometheus-alerts.yml:ro
+      - ./deploy/observability/alerts-infra.yml:/etc/prometheus/rules/alerts-infra.yml:ro
+      - ./deploy/observability/targets:/etc/prometheus/targets:ro
+      - ./deploy/observability/secrets/metrics_api_key:/etc/prometheus/secrets/metrics_api_key:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      edge:
+        ipv4_address: 172.30.0.30
+
+  alertmanager:
+    <<: *hardening
+    user: "65534:65534"
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./deploy/observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./deploy/observability/secrets:/etc/alertmanager/secrets:ro
+      - alertmanager-data:/alertmanager
+    ports:
+      - "127.0.0.1:9093:9093"
+    networks:
+      edge:
+        ipv4_address: 172.30.0.31
+
+  blackbox:
+    <<: *hardening
+    # Unprivileged user that owns the key files (README, step 2). The blackbox image
+    # would otherwise run as root, which cannot read them without capabilities.
+    user: "65534:65534"
+    image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
+    command:
+      - --config.file=/etc/blackbox/blackbox.yml
+    volumes:
+      - ./deploy/observability/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+      - ./deploy/observability/secrets/probe_api_key:/etc/blackbox/secrets/probe_api_key:ro
+    networks:
+      edge:
+        ipv4_address: 172.30.0.32
+
+  node-exporter:
+    <<: *hardening
+    user: "65534:65534"
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    command:
+      - --path.rootfs=/host
+    pid: host
+    volumes:
+      # Without "rslave" so it also starts where / is not a shared mount; filesystems
+      # mounted after start appear only after the exporter restarts.
+      - /:/host:ro
+    networks:
+      edge:
+        ipv4_address: 172.30.0.33
+
+  cadvisor:
+    <<: *hardening
+    profiles: [containers]
+    image: gcr.io/cadvisor/cadvisor:v0.55.1@sha256:3de2bd5203120b866d74a9b283b2ffb8ec382fbf9dc321814700c6ea6f44ec57
+    # cAdvisor reads cgroups and the Docker socket. Read access to the socket is
+    # equivalent to reading every container's configuration; enable it consciously.
+    read_only: true
+    cap_drop: [ALL]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    devices:
+      - /dev/kmsg
+    networks:
+      edge:
+        ipv4_address: 172.30.0.34
+
+volumes:
+  prometheus-data:
+  alertmanager-data:

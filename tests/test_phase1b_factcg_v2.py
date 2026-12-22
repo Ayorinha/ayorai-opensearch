@@ -233,11 +233,44 @@ def test_evaluate_never_reads_dev_b() -> None:
     assert factcg_v2_eval.evaluate(records, gold, None)["report_sha256"] == first["report_sha256"]
 
 
-def test_evaluation_refuses_without_maintainer_approval() -> None:
-    text = (ROOT / factcg_v2_eval.PREREGISTRATION).read_text(encoding="utf-8")
-    if factcg_v2_eval.APPROVAL_LINE not in text:
-        with pytest.raises(SystemExit):
-            factcg_v2_eval._require_approved_preregistration()
+def _write_preregistration(tmp_path: Path, monkeypatch, text: str) -> None:
+    preregistration = tmp_path / factcg_v2_eval.PREREGISTRATION
+    preregistration.parent.mkdir(parents=True, exist_ok=True)
+    preregistration.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(factcg_v2_eval, "ROOT", tmp_path)
+
+
+def test_evaluation_refuses_without_maintainer_approval(tmp_path: Path, monkeypatch) -> None:
+    _write_preregistration(tmp_path, monkeypatch, "**Estado:** PROPOSTA.\n")
+    with pytest.raises(SystemExit, match="refusing to run"):
+        factcg_v2_eval._require_approved_preregistration()
+
+
+def test_evaluation_refuses_an_approval_line_quoted_after_a_proposed_status(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _write_preregistration(
+        tmp_path,
+        monkeypatch,
+        "**Estado:** PROPOSTA.\n\nPara aprovar, troque o estado por "
+        "`**Estado:** APROVADO pelo mantenedor em AAAA-MM-DD.`\n"
+        "**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n",
+    )
+    with pytest.raises(SystemExit, match="refusing to run"):
+        factcg_v2_eval._require_approved_preregistration()
+
+
+def test_evaluation_accepts_approved_preregistration_from_configured_root(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _write_preregistration(
+        tmp_path, monkeypatch, "**Estado:** APROVADO pelo mantenedor em 2026-11-29.\n"
+    )
+    factcg_v2_eval._require_approved_preregistration()
+
+
+def test_the_real_v2_preregistration_still_passes_the_gate() -> None:
+    factcg_v2_eval._require_approved_preregistration()
 
 
 def test_workflow_contract() -> None:

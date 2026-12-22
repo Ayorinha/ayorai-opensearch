@@ -1,0 +1,13 @@
+# Optional: API keys with scopes, expiry and revocation (ADR-012) instead of the
+# ATTRACTOR_API_KEYS_HMAC_SHA256 list. Needed to give monitoring keys a single scope
+# (deploy/observability/README.md). Add it to COMPOSE_FILE after deploy/docker-compose.prod.yml
+# and leave ATTRACTOR_API_KEYS_HMAC_SHA256 empty in .env: setting both is a startup error.
+#
+# The file holds digests only, never keys (python -m ayorai_attractor.api.keys new ...).
+# The service re-reads it when it changes, without a restart.
+services:
+  attractor:
+    environment:
+      ATTRACTOR_API_KEYS_FILE: /run/attractor/api-keys.json
+    volumes:
+      - ./deploy/secrets/api-keys.json:/run/attractor/api-keys.json:ro
