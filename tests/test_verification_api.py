@@ -145,7 +145,7 @@ def test_verify_rejects_extra_fields_and_invalid_schema_version() -> None:
     assert invalid_version.status_code == 422
 
 
-# DEC-039 (2026-12-22): a 422 never carries the rejected value. The frozen fixtures keep
+# DEC-040 (2026-12-22): a 422 never carries the rejected value. The frozen fixtures keep
 # their captured bytes; the expected body is that body without ``input`` in each error,
 # serialized as the server serializes JSON.
 def _without_input(body: str) -> str:
@@ -588,7 +588,7 @@ def test_r2_a_abstained_and_invalid_input_explanations_never_emit_verdict() -> N
     ],
 )
 def test_422_never_echoes_the_rejected_value(path, body, monkeypatch, tmp_path) -> None:
-    """DEC-039: a validation error carries no client data, on every route."""
+    """DEC-040: a validation error carries no client data, on every route."""
     monkeypatch.setenv("ATTRACTOR_AUTH_MODE", "off")
     monkeypatch.setenv("ATTRACTOR_AUDIT_DB", str(tmp_path / "audit.sqlite3"))
     with TestClient(app, raise_server_exceptions=False) as client:

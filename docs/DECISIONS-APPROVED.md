@@ -127,6 +127,18 @@ As quatro que restavam pendentes nesse registro (DEC-001, DEC-003, DEC-004 e DEC
   - autorização expressa do mantenedor para o gasto.
 - **Consequências:** até lá, `received_at` e os checkpoints têm hora declarada pelo operador, e não se afirma hora certificada.
 
+## DEC-040 — Respostas 422 sem o valor rejeitado (`input`)
+
+- **Data da decisão:** 2026-12-22
+- **Decisor e mantenedor:** Anderson Leon Ayora
+- **Forma:** escolha escrita do mantenedor da opção B, entre as opções A a C apresentadas em [DECISIONS-PENDING.md](DECISIONS-PENDING.md#dec-040--respostas-422-sem-o-valor-rejeitado-input), seguida da autorização escrita, em 2026-12-22, para registrar a decisão neste arquivo.
+- **Contexto:** o corpo 422 padrão do FastAPI copiava cada valor rejeitado no campo `input`. No `/v1/check` e no `/v2/audit`, um campo de documento confidencial enviado com erro voltava inteiro na resposta.
+- **Decisão (opção B):** nenhuma resposta 422, em nenhuma rota, traz o campo `input`. Ficam `type`, `loc`, `msg` e `ctx`.
+- **Emenda às fixtures do DEC-005:** os bytes capturados em `tests/fixtures/r1-a-error-baseline.json` e `tests/fixtures/r1-a-response-baseline.json` não são reescritos; os testes esperam o corpo congelado menos `input`. Status, `type`, `loc`, `msg`, `ctx` e a ordem dos erros continuam congelados.
+- **Implementação:** #718 (`e37db00`).
+- **Numeração:** publicada inicialmente como DEC-039; renumerada em 2026-12-22 porque DEC-039 já registrava a decisão do FactCG opcional (ADR-015).
+- **Limites:** não altera Judge, Golden, RGC, limiares nem respostas 200. Mudança incompatível para clientes que liam `input` no 422.
+
 ## DEC-039 — FactCG como componente opcional de stance (ADR-015)
 
 - **Data da decisão:** 2026-12-18
@@ -138,6 +150,25 @@ As quatro que restavam pendentes nesse registro (DEC-001, DEC-003, DEC-004 e DEC
   3. Fica autorizado **preparar** o pré-registro de uma medição só no DEV do caminho servido (`/v1/check` com `factcg`). Executá-la depende de nova aprovação do mantenedor sobre o texto do pré-registro.
 - **Registro:** [ADR-015](adr/ADR-015-factcg-optional-stance-component.md).
 - **Limites:** o FactCG continua desligado por padrão, auxiliar e sem autoridade de veredito; o Judge continua sendo a autoridade determinística final. Não altera Judge, Golden, RGC, limiares protegidos, pré-registros, protocolos nem resultados publicados. Não autoriza nova leitura do TEST nem afirmação de acurácia do caminho servido.
+
+## DEC-035 — Leitura C10 do FactCG rejeitada; C0 como baseline oficial (ADR-014)
+
+- **Data da decisão:** 2026-12-04
+- **Decisor e mantenedor:** Anderson Leon Ayora
+- **Forma:** autorização escrita do mantenedor em 2026-12-04 ("mantendo a C10 rejeitada e o C0 como baseline oficial"), seguida da autorização escrita, em 2026-12-07, para registrar a decisão neste arquivo.
+- **Contexto:** a leitura C10 (janelas de 1.000 palavras com máximo) foi confirmada no DEV-B pelo H1 (+0,97 ponto) e levada a uma avaliação única no TEST oficial do LLM-AggreFact, pré-registrada em `docs/benchmarks/PREREG-FACTCG-C10-TEST.md`.
+- **Decisão:**
+  1. A leitura C10 não é adotada.
+  2. O C0 (protocolo oficial `factcg-deberta-official`, janelas de 550 palavras com máximo) continua como baseline oficial do FactCG.
+- **Base:** a avaliação única no TEST (run `47268204947`) não confirmou a C10 pela regra pré-registrada:
+  - limiar por dataset ajustado no DEV-A (métrica primária): −0,26 ponto (IC95 −0,97 a +0,43);
+  - limiar fixo 0,5: −0,54 ponto (IC95 −1,30 a +0,20);
+  - na condição primária, o AggreFact-CNN caiu 3,9 pontos, acima do limite de 3 pontos por dataset.
+- **Efeitos:**
+  - o TEST conta como lido uma vez para o FactCG; uma nova leitura exige outro modelo e outro pré-registro;
+  - código, workflows, artefatos e hashes da pesquisa foram preservados.
+- **Registro:** [ADR-014](adr/ADR-014-factcg-c10-reading.md).
+- **Limites:** não altera Judge, Golden, RGC, thresholds protegidos, pré-registros nem o pino do dataset. Não autoriza treino, nova leitura do TEST nem publicação de resultado como entrada do AYORAI no ranking.
 
 ## DEC-034 — Identidades repetidas no DEV fixado da Phase 1b (P3/A1)
 
