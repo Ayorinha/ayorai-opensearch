@@ -29,7 +29,7 @@ A aplicação é uma instância FastAPI. No início do ciclo de vida, valida a c
 - Se `schema_version` for omitido, `/v1/verify` usa o contrato `r1-a` para preservar compatibilidade.
 - Se `schema_version` for `r2-a`, a entrada é validada como `Judge2VerificationRequest` e encaminhada à adjudicação canônica do Judge 2.0.0.
 - O resultado deve ser interpretado conforme o envelope e o estado de decisão retornados. Ausência de veredito não significa refutação.
-- Um corpo JSON `null` em `/v1/verify` produz HTTP 422 com tipo de erro `missing`, conforme o contrato congelado em `tests/fixtures/r1-a-error-baseline.json`. A fixture não deve ser editada para fazer um teste passar; alterações de contrato exigem processo explícito. Pela DEC-039 (2026-12-22), o corpo esperado é o da fixture sem o campo `input`; os bytes capturados não foram alterados.
+- Um corpo JSON `null` em `/v1/verify` produz HTTP 422 com tipo de erro `missing`, conforme o contrato congelado em `tests/fixtures/r1-a-error-baseline.json`. A fixture não deve ser editada para fazer um teste passar; alterações de contrato exigem processo explícito. Pela DEC-040 (2026-12-22), o corpo esperado é o da fixture sem o campo `input`; os bytes capturados não foram alterados.
 - `/v1/opensearch` e `/v1/audit` não adjudicam a veracidade de uma afirmação. A coleta de evidências e a resposta gerada não substituem uma chamada explícita a `/v1/verify`.
 
 ## Contratos e parâmetros
@@ -52,7 +52,7 @@ Os comandos de configuração e geração de credenciais ficam em [API-AUTH.md](
 - Corpo que não pode ser interpretado como JSON retorna HTTP 422 com `type` igual a `json_invalid`.
 - HTTP 401 indica falha de autenticação e usa mensagem genérica.
 - HTTP 413 indica que o corpo excedeu o limite configurado.
-- HTTP 422 indica falha de validação do contrato ou entrada inválida para o endpoint. Cada erro traz `type`, `loc`, `msg` e, quando houver, `ctx`; o valor rejeitado (`input`) não volta na resposta, para que um erro nunca devolva dados do cliente (DEC-039).
+- HTTP 422 indica falha de validação do contrato ou entrada inválida para o endpoint. Cada erro traz `type`, `loc`, `msg` e, quando houver, `ctx`; o valor rejeitado (`input`) não volta na resposta, para que um erro nunca devolva dados do cliente (DEC-040).
 - HTTP 404 em `GET /v1/audit/{trace_id}` indica que o rastro não existe **ou** não pertence à chave que fez a chamada; as duas situações têm resposta idêntica, para que o `trace_id` não sirva de oráculo de existência.
 
 A aplicação documenta os envelopes de erro no OpenAPI. Clientes devem tratar códigos HTTP e corpo de resposta como parte do contrato, sem depender de mensagens internas de exceção.
