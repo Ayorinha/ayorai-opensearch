@@ -21,7 +21,7 @@ Resumo do `[Unreleased]` do `CHANGELOG.md`, que é a fonte completa:
 | *Depois de 2026-11-21* | |
 | Autenticação e tenant | Escopos, expiração e revogação sem reinício das chaves (ADR-012, DEC-031); tenant distinto de principal (ADR-013, DEC-032) |
 | Trilha de auditoria | ADR-010 fases 2 e 3: log Merkle com checkpoints assinados e registro verificável do `/v1/verify` (#623); verificação da trilha, idempotência auditada e cliente de testemunha C2SP (#634) |
-| API | 422 sem o valor rejeitado em todas as rotas (DEC-039, #718); padrão de texto não vazio igual no servidor e no JSON Schema (#700) |
+| API | 422 sem o valor rejeitado em todas as rotas (DEC-040, #718); padrão de texto não vazio igual no servidor e no JSON Schema (#700) |
 | Detector por regras | v14 a v20: ano ou data de outro evento não refuta; unidades da mesma grandeza comparadas; valor por ano em orações separadas; campo rotulado; contagem de empresas; atributo de um número só da sua frase |
 | FactCG opcional (ADR-015) | `ATTRACTOR_STANCE_BACKEND=factcg`, desligado por padrão; imagem opcional `docker/Dockerfile.factcg`. O padrão continua `rules` |
 | Benchmarks (sem afirmação de acurácia do produto) | Avaliação única no TEST do LLM-AggreFact: C0 75,62 de BA macro, reproduzindo a linha publicada do FactCG; C10 rejeitada (ADR-014). Caminho servido no DEV-A, descritivo: regras 56,88, FactCG servido 64,75. Decomposição pré-registrada e implementada, ainda não executada |
@@ -37,7 +37,7 @@ Resumo do `[Unreleased]` do `CHANGELOG.md`, que é a fonte completa:
 | Detector v13 | Escala sem moeda é lida ("1,2 bilhão"); muda um caso do Golden v0.1 (11/30, referência aprovada) |
 | Rastros `r2-v3`/`r2-v4` com dono | Rastro de outra chave devolve 404 |
 | Rotas novas | Aditivas; `/ready` e `/metrics` ficam fora do OpenAPI |
-| **422 sem `input`** (DEC-039) | **Incompatível:** quem lia `input` no corpo 422 deixa de recebê-lo. Status, `type`, `loc`, `msg`, `ctx` e a ordem dos erros não mudam; o OpenAPI também não |
+| **422 sem `input`** (DEC-040) | **Incompatível:** quem lia `input` no corpo 422 deixa de recebê-lo. Status, `type`, `loc`, `msg`, `ctx` e a ordem dos erros não mudam; o OpenAPI também não |
 | Escopos por chave (ADR-012) | Só para o arquivo de chaves `ATTRACTOR_API_KEYS_FILE`: sem o escopo da rota, 403. Chaves em `ATTRACTOR_API_KEYS_HMAC_SHA256` continuam com todos os escopos |
 | Detector v14 a v20 | Correções de falsas contradições (v14 a v17, v20) e de comparações que faltavam (v18, v19): alguns resultados mudam entre `refuted`, abstenção e `supported`. Golden v0 7/30 e v0.1 11/30 inalterados |
 | Imagem base nova | Mesmo CPython 3.12.16 e mesma plataforma; o lock instala com `--require-hashes` |

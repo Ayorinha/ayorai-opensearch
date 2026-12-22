@@ -16,7 +16,7 @@ Historical snapshots and the previous execution-cycle merge table are preserved 
 | #715 | `2618b3a` | Detector por regras v20 (R2): o atributo de um número vem só da sua frase |
 | #714 | `2481616` | Pré-registro da decomposição da perda do caminho servido, aprovado pelo mantenedor em 2026-12-21 ([benchmarks/PREREG-SERVED-PATH-DECOMPOSITION-DEVA.md](benchmarks/PREREG-SERVED-PATH-DECOMPOSITION-DEVA.md)). O título da PR ainda diz "proposto" |
 | #716 | `f0bfef1` | Implementação do estudo: braços F e A1 a A4, controle de implementação A4 = C0 e workflow protegido |
-| #718 | `e37db00` | DEC-039, opção B: nenhuma resposta 422 devolve o valor rejeitado (`input`). Mudança incompatível para quem lia esse campo; as fixtures congeladas do DEC-005 foram preservadas |
+| #718 | `e37db00` | DEC-040, opção B: nenhuma resposta 422 devolve o valor rejeitado (`input`). Mudança incompatível para quem lia esse campo; as fixtures congeladas do DEC-005 foram preservadas |
 | #717 | `10e6c94` | Imagem base `python:3.12-slim@sha256:d3483490…` nas duas imagens (padrão e FactCG); substitui a #675 |
 | #719 | `3c656f8` | `deploy/`: produção em servidor próprio com Caddy (HTTPS automático), backup online e restauração, runbook em [../deploy/README.md](../deploy/README.md) |
 
@@ -27,8 +27,8 @@ Historical snapshots and the previous execution-cycle merge table are preserved 
 - **Pendências do mantenedor:**
   - aprovar a run `51005382209` antes de 2026-12-29;
   - decidir sobre o `/ready` com FactCG, o que exige emenda à ADR-015;
-  - registrar a DEC-035 e a DEC-039 em `DECISIONS-APPROVED.md` (texto proposto nas PRs #686 e #718);
-  - decidir o número da versão e publicar a v0.9.0 ([engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md));
+  - número da versão confirmado em 2026-12-22 (v0.9.0); registro da DEC-035 e da DEC-040 (o 422, renumerado porque DEC-039 já era a decisão do FactCG) autorizado em 2026-12-22 e proposto na #727;
+  - definir a data e publicar a v0.9.0 ([engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md));
   - implantar no servidor próprio.
 
 ## Atualização — 2026-12-20 (caminho servido medido; correções integradas)
