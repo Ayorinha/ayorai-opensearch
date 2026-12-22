@@ -2,6 +2,13 @@
 
 All public API contract changes are additive unless explicitly identified otherwise.
 
+## Unreleased — validation errors no longer echo the rejected value (breaking for clients that read `input`)
+
+- Every HTTP 422 validation error, on every route, drops the `input` field. Each error keeps `type`, `loc`, `msg` and, when present, `ctx`; status codes, error types, locations, messages and their order do not change.
+- Reason: the default body copied each rejected value back into the response, so a field of a confidential document sent with an error returned in full, and could be stored by proxies or logs that keep error bodies (DEC-039, decided by the maintainer on 2026-12-22).
+- The OpenAPI document does not change: the validation-error schema already marks `input` as optional.
+- The frozen r1-a fixtures keep their captured bytes; the tests compare against those bytes without `input`.
+
 ## Unreleased — non-blank text pattern made engine-independent (correction)
 
 - The `pattern` of every non-blank text field (`/v1/check` claims, document text and answer; `/v1/fields` values and labels; `/v2/audit` query and the other fields that used it) changes from `\S` to `[^\s\x1c-\x1f\x85\ufeff]`.

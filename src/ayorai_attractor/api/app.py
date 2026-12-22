@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
@@ -296,6 +297,24 @@ app.add_middleware(HeavyRouteConcurrencyLimitMiddleware)
 app.add_middleware(APIKeyAuthMiddleware)
 
 
+@app.exception_handler(RequestValidationError)
+async def _validation_error_without_input(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    """422 without the rejected value: a validation error never carries client data.
+
+    FastAPI's default body copies each rejected value into ``input``; a field of a
+    confidential document could come back in the error, and then in any proxy or log that
+    stores error bodies. ``type``, ``loc``, ``msg`` and ``ctx`` (the constraint) are kept,
+    which is enough to fix the request.
+    """
+    errors = [
+        {key: value for key, value in error.items() if key not in {"input", "url"}}
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
+
+
 @app.exception_handler(StarletteHTTPException)
 async def _body_encoding_as_json_invalid(request: Request, exc: StarletteHTTPException) -> Response:
     """Answer a body that is not valid UTF-8 like any other malformed JSON (422).
@@ -316,7 +335,6 @@ async def _body_encoding_as_json_invalid(request: Request, exc: StarletteHTTPExc
                         "type": "json_invalid",
                         "loc": ["body", cause.start],
                         "msg": "JSON decode error",
-                        "input": {},
                         "ctx": {"error": "Request body is not valid UTF-8"},
                     }
                 ]
