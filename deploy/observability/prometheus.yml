@@ -1,0 +1,77 @@
+# Prometheus for AYORAI ATTRACTOR on a single server (deploy/observability/README.md).
+# No secret lives in this file: the metrics key is read from a file mounted at run time.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  # Application alerts, shared with docs/observability/SLO-AND-ALERTS.md.
+  - /etc/prometheus/rules/prometheus-alerts.yml
+  # Host, probe and monitoring-stack alerts for this deployment.
+  - /etc/prometheus/rules/alerts-infra.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # The API, scraped on the internal network (not through Caddy). /metrics requires a
+  # key; use a dedicated key that has only the "metrics" scope (ADR-012).
+  - job_name: ayorai-attractor
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/metrics_api_key
+    static_configs:
+      - targets: ["attractor:8000"]
+
+  # Readiness from inside the network: the audit database answers (GET /ready).
+  - job_name: probe-ready
+    metrics_path: /probe
+    params:
+      module: [http_ready]
+    static_configs:
+      - targets: ["http://attractor:8000/ready"]
+    relabel_configs: &blackbox_relabel
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  # Public availability and certificate expiry, through Caddy and the real DNS name.
+  # The target list is local to the server (targets/public.yml, from public.yml.example).
+  - job_name: probe-public
+    metrics_path: /probe
+    params:
+      module: [https_health]
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/public.yml"]
+    relabel_configs: *blackbox_relabel
+
+  # End-to-end verification: one synthetic /v1/check every 5 minutes. With
+  # ATTRACTOR_STANCE_BACKEND=factcg this exercises the model, including its first load.
+  - job_name: probe-check
+    scrape_interval: 5m
+    scrape_timeout: 60s
+    metrics_path: /probe
+    params:
+      module: [v1_check]
+    static_configs:
+      - targets: ["http://attractor:8000/v1/check"]
+    relabel_configs: *blackbox_relabel
+
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # Per-container CPU and memory; present only with the optional "containers" profile.
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+
+  - job_name: monitoring
+    static_configs:
+      - targets: ["localhost:9090", "alertmanager:9093", "blackbox:9115"]

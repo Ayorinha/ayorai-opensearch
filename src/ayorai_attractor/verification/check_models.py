@@ -31,7 +31,13 @@ _DOCUMENT_SCHEMA = _exactly_one(["text"], ["content_base64", "media_type"])
 # A text document may only declare text/plain (or nothing).
 _DOCUMENT_SCHEMA["oneOf"][0]["properties"]["media_type"] = {"enum": ["text/plain", None]}
 
-ClaimText = Annotated[str, Field(min_length=1, max_length=2_000, pattern=r"\S")]
+# "Contains at least one non-blank character." Spelled out so that the server validator
+# (Rust regex), Python ``re`` and JSON Schema clients (ECMAScript) agree on every code
+# point: a bare ``\S`` disagrees on U+0085 and U+FEFF between Rust and ECMAScript, so
+# clients could send "blank" values that the documented pattern accepts.
+NON_BLANK_PATTERN = r"[^\s\x1c-\x1f\x85\ufeff]"
+
+ClaimText = Annotated[str, Field(min_length=1, max_length=2_000, pattern=NON_BLANK_PATTERN)]
 
 
 class CheckDocument(BaseModel):
@@ -45,7 +51,7 @@ class CheckDocument(BaseModel):
         default=None,
         min_length=1,
         max_length=200_000,
-        pattern=r"\S",
+        pattern=NON_BLANK_PATTERN,
         description="Full document text. Provide either text or content_base64.",
     )
     content_base64: str | None = Field(
@@ -90,7 +96,7 @@ class CheckRequest(BaseModel):
         default=None,
         min_length=1,
         max_length=20_000,
-        pattern=r"\S",
+        pattern=NON_BLANK_PATTERN,
         description="An AI answer to decompose into claims. Provide either claims or answer.",
     )
 
@@ -156,7 +162,7 @@ class CheckResponse(BaseModel):
     )
 
 
-NonBlankLabel = Annotated[str, Field(min_length=1, max_length=128, pattern=r"\S")]
+NonBlankLabel = Annotated[str, Field(min_length=1, max_length=128, pattern=NON_BLANK_PATTERN)]
 
 
 class FieldSpecModel(BaseModel):
@@ -167,7 +173,7 @@ class FieldSpecModel(BaseModel):
     value: str = Field(
         min_length=1,
         max_length=500,
-        pattern=r"\S",
+        pattern=NON_BLANK_PATTERN,
         description="Expected value, as submitted.",
     )
     labels: list[NonBlankLabel] = Field(
@@ -238,7 +244,7 @@ class AuditV2Request(BaseModel):
     )
 
     schema_version: Literal["a2"] = "a2"
-    query: str = Field(min_length=3, max_length=10_000, pattern=r"\S")
+    query: str = Field(min_length=3, max_length=10_000, pattern=NON_BLANK_PATTERN)
     mode: Literal["fast", "balanced", "deep"] = "balanced"
     claims: list[ClaimText] | None = Field(
         default=None,
@@ -253,7 +259,7 @@ class AuditV2Request(BaseModel):
         default=None,
         min_length=1,
         max_length=20_000,
-        pattern=r"\S",
+        pattern=NON_BLANK_PATTERN,
         description="An AI answer to decompose into claims and check. Optional.",
     )
 

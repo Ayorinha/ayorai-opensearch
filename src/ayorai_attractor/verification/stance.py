@@ -1110,6 +1110,8 @@ _COUNT_NOUNS: dict[str, str] = {
     "offices": "offices",
     "escritórios": "offices",
     "escritorios": "offices",
+    "companies": "companies",
+    "empresas": "companies",
 }
 _ATTRIBUTE_ALIASES = {
     "receita": "revenue",
@@ -1218,6 +1220,123 @@ def _fact_tokens(text: str) -> list[str]:
     return _FACT_TOKEN_RE.findall(normalized.casefold())
 
 
+# Sentence end for attribute lookup: ".", "!" or "?" followed by whitespace, except
+# after an abbreviation or a single letter ("art. 5", "Dr. Silva", "n. 12", "p. 3").
+_ATTRIBUTE_SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
+_ABBREVIATIONS = frozenset(
+    {
+        "art",
+        "arts",
+        "inc",
+        "incs",
+        "par",
+        "al",
+        "n",
+        "nº",
+        "no",
+        "nos",
+        "num",
+        "dr",
+        "dra",
+        "drs",
+        "sr",
+        "sra",
+        "srs",
+        "prof",
+        "profa",
+        "p",
+        "pp",
+        "pág",
+        "pag",
+        "fl",
+        "fls",
+        "cap",
+        "vol",
+        "ed",
+        "etc",
+        "cf",
+        "fig",
+        "sec",
+        "seç",
+        "ltda",
+        "cia",
+        "av",
+        "r",
+        "tel",
+        "mr",
+        "mrs",
+        "ms",
+        "st",
+        "vs",
+        "e.g",
+        "i.e",
+        "jr",
+        "sto",
+        "sta",
+        "min",
+        "máx",
+        "max",
+        "aprox",
+        "obs",
+    }
+)
+# Personal pronouns and "isso"/"isto" only: demonstratives such as "this",
+# "este" or "essa" usually open a new proposition ("This report lists 12 stores").
+_ANAPHORA = frozenset({"ela", "ele", "elas", "eles", "isso", "isto", "it", "they"})
+_LAST_WORD_RE = re.compile(r"([\wÀ-ÿº.]+)[.!?]$")
+
+
+def _sentence_bounds(text: str) -> list[tuple[int, int, int]] | None:
+    """(start, end, previous_start) fact-token range of each sentence, or None.
+
+    `previous_start` is the start of the previous sentence when this one opens
+    with an anaphoric pronoun ("A receita subiu. Ela chegou a 12."), else
+    `start`. None means the sentence-wise tokens differ from the whole-text
+    tokens, and the caller falls back to the whole text, as before v20.
+    """
+    pieces: list[str] = []
+    for piece in _ATTRIBUTE_SENTENCE_END_RE.split(text):
+        match = _LAST_WORD_RE.search(pieces[-1]) if pieces else None
+        if match is not None and (
+            match.group(1).casefold().rstrip(".") in _ABBREVIATIONS
+            or len(match.group(1).rstrip(".")) == 1
+        ):
+            pieces[-1] = f"{pieces[-1]} {piece}"
+        else:
+            pieces.append(piece)
+    bounds: list[tuple[int, int, int]] = []
+    tokens: list[str] = []
+    for piece in pieces:
+        piece_tokens = _fact_tokens(piece)
+        start = len(tokens)
+        tokens.extend(piece_tokens)
+        opens_with_pronoun = bool(piece_tokens) and piece_tokens[0] in _ANAPHORA
+        previous = bounds[-1][0] if bounds and opens_with_pronoun else start
+        bounds.append((start, len(tokens), previous))
+    if tokens != _fact_tokens(text):
+        return None
+    return bounds
+
+
+def _attribute_bounds(
+    tokens: list[str], index: int, sentence_bounds: list[tuple[int, int, int]] | None
+) -> tuple[int, int] | None:
+    """Token range where the attribute of the number at `index` may be found.
+
+    The number's own sentence; the previous one too only when the sentence opens
+    with an anaphoric pronoun and the number has no noun of its own after it
+    ("Ela chegou a 12." continues; "They opened 12 stores." does not).
+    """
+    if sentence_bounds is None:
+        return None
+    for start, end, previous in sentence_bounds:
+        if start <= index < end:
+            following = tokens[index + 1] if index + 1 < end else None
+            bare = following is None or following in _SCALES or following in _CURRENCIES
+            return (previous if bare else start, end)
+    return None
+
+
 def _is_number(token: str) -> bool:
     return any(character.isdigit() for character in token)
 
@@ -1243,13 +1362,23 @@ def _currency_and_scale(tokens: list[str], index: int) -> tuple[str, str] | None
     return None
 
 
-def _attribute(tokens: list[str], index: int, entities: set[str]) -> str:
-    """Nearest attribute alias in the clause, else nearest content word before."""
+def _attribute(
+    tokens: list[str],
+    index: int,
+    entities: set[str],
+    bounds: tuple[int, int] | None = None,
+) -> str:
+    """Nearest attribute alias in the sentence, else nearest content word before.
+
+    `bounds` is the [start, end) token range of the number's sentence; words of
+    another sentence never name its attribute ("O índice foi alto. 5 unidades").
+    """
+    low, high = bounds if bounds is not None else (0, len(tokens))
     for distance in range(1, 9):
         for position in (index - distance, index + distance):
-            if 0 <= position < len(tokens) and tokens[position] in _ATTRIBUTE_ALIASES:
+            if low <= position < high and tokens[position] in _ATTRIBUTE_ALIASES:
                 return _ATTRIBUTE_ALIASES[tokens[position]]
-    for position in range(index - 1, max(-1, index - 5), -1):
+    for position in range(index - 1, max(low - 1, index - 5), -1):
         value = tokens[position]
         if (
             not _is_number(value)
@@ -1473,7 +1602,9 @@ def _numeric_facts(text: str, *, skip_bounds: bool = False) -> list[tuple[str, s
     """
     text, name_values = _mask_name_numerals(text)
     quantity_facts, remaining = extract_quantities(_DAY_FINE_RE.sub(" diasmulta ", text))
-    tokens = _fact_tokens(normalize_numerals(remaining))
+    normalized = normalize_numerals(remaining)
+    tokens = _fact_tokens(normalized)
+    sentence_bounds = _sentence_bounds(normalized)
     entities = _entities(text)
     facts: list[tuple[str, str, str]] = [(value, "name", "name") for value in name_values]
     facts.extend(quantity_facts)
@@ -1525,7 +1656,9 @@ def _numeric_facts(text: str, *, skip_bounds: bool = False) -> list[tuple[str, s
         elif unit.startswith(("count:", "measure:")):
             attribute = ":".join(unit.split(":")[:2])
         else:
-            attribute = _attribute(tokens, index, entities)
+            attribute = _attribute(
+                tokens, index, entities, _attribute_bounds(tokens, index, sentence_bounds)
+            )
         facts.append((token.replace(" ", ""), unit, attribute))
     return facts
 
@@ -1824,6 +1957,13 @@ def _numeric_alignment(claim_text: str, evidence_text: str) -> NumericAlignment:
             matched += 1
             flags[f"{kind}_agreement"] = True
             continue
+        if not matches and _labelled_money_agrees(
+            left_value, left_unit, claim_text, evidence_facts, evidence_locale
+        ):
+            # Confirmation only: an unequal labelled amount is never a conflict.
+            matched += 1
+            flags["specific_agreement"] = True
+            continue
         if _confirmed_as_written(
             left, left_unit, claim_locale, evidence_facts, evidence_locale, tolerance
         ):
@@ -1849,6 +1989,39 @@ def _numeric_alignment(claim_text: str, evidence_text: str) -> NumericAlignment:
     if typed_agreement:
         matched += pending_confirmations
     return NumericAlignment(**flags, all_matched=matched == len(claim_facts))
+
+
+def _labelled_money_agrees(
+    left_value: Decimal,
+    left_unit: str,
+    claim_text: str,
+    evidence_facts: list[tuple[str, str, str]],
+    evidence_locale: NumericLocale,
+) -> bool:
+    """A monetary claim value equals an evidence value whose label the claim names.
+
+    The attribute of a value is the nearest content word before it, so "o valor
+    global do contrato é de R$ 1.850.000,00" is read as "contrato" and the field
+    "Valor global: R$ 1.850.000,00" as "global": the same fact, two attributes.
+    The evidence value confirms the claim when it is exactly the same amount in
+    the same currency (and scale) and its label ("global") is a word of the claim.
+    This only confirms: a different amount under such a label is never a
+    contradiction, because "o valor da multa" and "o valor do contrato" share
+    "valor" and are other facts.
+    """
+    currency = left_unit.split(":", 1)[0]
+    if currency not in _CURRENCIES:
+        return False
+    claim_words = {token.casefold() for token in _TOKEN_RE.findall(claim_text)}
+    for right, right_unit, right_attribute in evidence_facts:
+        if right_unit.split(":", 1)[0] != currency or right_attribute == "unknown":
+            continue
+        if right_attribute not in claim_words:
+            continue
+        value = _fact_value(right, right_unit, evidence_locale)
+        if value is not None and value == left_value:
+            return True
+    return False
 
 
 def _confirmed_as_written(
@@ -1922,10 +2095,52 @@ class StanceDetector(Protocol):
     ) -> StanceDetectionResult: ...
 
 
+_DATE_PART_WORDS = frozenset(_PT_MONTHS) | frozenset(
+    {
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    }
+)
+
+
+def _date_same_proposition(claim_tokens: set[str], evidence_tokens: set[str]) -> bool:
+    """Whether two different dates can be about the same event.
+
+    A date carries no subject: "o contrato foi assinado em 12 de março de 2026"
+    and "a sessão foi realizada em 20 de fevereiro de 2026" are different facts,
+    although they share "foi" and "2026". Function words, years and month names
+    are part of how any date is written, so they are left out; what remains (the
+    event, the object, an identifier such as "001") must overlap. This test is
+    applied on top of the general same-proposition test, so it only removes
+    contradictions.
+    """
+    subject = {
+        token
+        for token in claim_tokens
+        if token not in _STOPWORDS
+        and token not in _FUNCTION_WORDS
+        and token not in _DATE_PART_WORDS
+        and not _YEAR_TOKEN_RE.fullmatch(token)
+    }
+    if not subject:
+        return False
+    return len(subject & evidence_tokens) / len(subject) >= 0.25
+
+
 class RuleStanceDetector:
     component = "stance_detector.rule"
     model = "rule-fixture"
-    version = "16"
+    version = "20"
 
     @staticmethod
     def _numeric_conflict(claim_text: str, evidence_text: str) -> bool:
@@ -2008,7 +2223,14 @@ class RuleStanceDetector:
                 elif other_entity:
                     stance = Stance.NEUTRAL
                 elif numeric_conflict or (
-                    same_proposition and (date_conflict or negation_conflict or direction_conflict)
+                    same_proposition
+                    and (
+                        negation_conflict
+                        or direction_conflict
+                        # A date carries no subject: the date of another event in the
+                        # passage is not a contradiction (see _date_same_proposition).
+                        or (date_conflict and _date_same_proposition(claim_tokens, evidence_tokens))
+                    )
                 ):
                     stance = Stance.CONTRADICTS
                 elif unverified_structured_fact:

@@ -1,0 +1,30 @@
+# Reverse proxy for AYORAI ATTRACTOR (deploy/README.md).
+# Caddy obtains and renews the TLS certificate for ATTRACTOR_DOMAIN by itself; port 80
+# must be reachable from the Internet for the ACME challenge, and every HTTP request is
+# redirected to HTTPS.
+{
+	email {$ATTRACTOR_ACME_EMAIL}
+	# No access log: Caddy would record full URIs, query strings included. The API
+	# already writes one structured record per request without query strings or bodies.
+}
+
+{$ATTRACTOR_DOMAIN} {
+	encode zstd gzip
+
+	# Same limit as the API (ATTRACTOR_MAX_BODY_BYTES, 2 MiB by default): larger bodies
+	# are refused at the edge with 413.
+	request_body {
+		max_size 2MiB
+	}
+
+	# Caddy replaces any client-supplied X-Forwarded-For / X-Forwarded-Proto with the
+	# real values; the API trusts forwarded headers only from this proxy (172.30.0.10).
+	reverse_proxy attractor:8000
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+}

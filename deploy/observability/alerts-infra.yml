@@ -1,0 +1,140 @@
+# Alerts for a single-server deployment (deploy/observability/README.md): probes, host
+# resources, restarts and the monitoring stack itself. The application alerts stay in
+# docker/observability/prometheus-alerts.yml. Thresholds are starting points, not
+# validated SLOs (docs/observability/SLO-AND-ALERTS.md).
+groups:
+  - name: ayorai-attractor-probes
+    rules:
+      - alert: AttractorNotReady
+        expr: probe_success{job="probe-ready"} == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "GET /ready fails: the audit database does not answer."
+          runbook: "docs/observability/SLO-AND-ALERTS.md#recuperação"
+
+      - alert: AttractorPublicEndpointDown
+        expr: probe_success{job="probe-public"} == 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "The public HTTPS endpoint does not answer /health (DNS, Caddy, certificate or network)."
+          runbook: "deploy/README.md"
+
+      - alert: AttractorCertificateExpiringSoon
+        expr: (probe_ssl_earliest_cert_expiry{job="probe-public"} - time()) / 86400 < 14
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The public TLS certificate expires in less than 14 days: Caddy renewal is failing."
+
+      - alert: AttractorCheckProbeFailing
+        expr: probe_success{job="probe-check"} == 0
+        for: 15m
+        labels:
+          severity: page
+        annotations:
+          summary: "The synthetic /v1/check fails for 15 minutes (stance detector, FactCG model or key)."
+
+      - alert: AttractorCheckProbeSlow
+        expr: probe_duration_seconds{job="probe-check"} > 10
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The synthetic /v1/check takes more than 10 s (with FactCG: CPU or memory pressure)."
+
+  - name: ayorai-attractor-runtime
+    rules:
+      - alert: AttractorRestarting
+        expr: changes(attractor_process_start_time_seconds[30m]) > 2
+        labels:
+          severity: page
+        annotations:
+          summary: "The API process restarted more than twice in 30 minutes (crash loop or out of memory)."
+
+      - alert: AttractorAuditLatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(attractor_http_request_duration_seconds_bucket{route="/v2/audit"}[10m]))
+          ) > 5
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "p95 latency of /v2/audit is above 5 s."
+
+      - alert: AttractorContainerMemoryHigh
+        expr: |
+          max by (name) (container_memory_working_set_bytes{name=~".*attractor.*"})
+            / clamp_min(max by (name) (container_spec_memory_limit_bytes{name=~".*attractor.*"}), 1) > 0.9
+          and max by (name) (container_spec_memory_limit_bytes{name=~".*attractor.*"}) > 0
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The API container uses more than 90% of its memory limit (cAdvisor profile only)."
+
+  - name: host
+    rules:
+      - alert: HostCpuHigh
+        expr: 1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.9
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Host CPU above 90% for 15 minutes."
+
+      - alert: HostMemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "Less than 10% of host memory available."
+
+      - alert: HostDiskLow
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs",mountpoint="/"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs",mountpoint="/"} < 0.15
+        for: 15m
+        labels:
+          severity: page
+        annotations:
+          summary: "Less than 15% free on the root filesystem (audit database and Docker volumes)."
+
+      - alert: HostDiskFillingUp
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs",mountpoint="/"}[6h], 4 * 86400) < 0
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "At the current rate, the root filesystem fills up within 4 days."
+
+  - name: monitoring
+    rules:
+      - alert: MonitoringTargetDown
+        expr: up{job=~"node|monitoring"} == 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "A monitoring component ({{ $labels.job }} {{ $labels.instance }}) is not scraped."
+
+      - alert: PrometheusRuleEvaluationFailures
+        expr: increase(prometheus_rule_evaluation_failures_total[15m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Prometheus failed to evaluate alerting rules."
+
+      - alert: AlertmanagerNotificationsFailing
+        expr: increase(alertmanager_notifications_failed_total[15m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Alertmanager could not deliver notifications: check the receiver configuration."

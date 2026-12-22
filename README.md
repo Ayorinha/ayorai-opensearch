@@ -19,6 +19,8 @@
 
 **Site oficial:** [ayorinha.github.io/ayorai-opensearch](https://ayorinha.github.io/ayorai-opensearch/) · [Guia de auditoria de inteligência artificial](https://ayorinha.github.io/ayorai-opensearch/auditoria-de-inteligencia-artificial/) · [Como detectar alucinações de IA](https://ayorinha.github.io/ayorai-opensearch/alucinacao-de-ia/)
 
+**English:** [README.en.md](README.en.md) · [Governança](GOVERNANCE.md)
+
 [Entenda o projeto](#o-que-é) · [Como funciona](#como-funciona) · [Estado e limites](#o-que-está-comprovado-hoje) · [Documentação](docs/INDEX.md) · [Instalação](#começar)
 
 </div>
@@ -131,6 +133,30 @@ condições declaradas:
 - **Um modelo próprio do AYORAI** exige treino; é a Etapa 1, ainda em pré-registro e sem
   treino executado.
 
+### Caminho servido do `/v1/check` com FactCG — DEV-A (20 dez. 2026)
+
+**Natureza:**
+- estimativa **descritiva** no DEV-A, pré-registrada
+  ([pré-registro](docs/benchmarks/PREREG-SERVED-PATH-FACTCG-DEVA.md)); **não é** resultado
+  no TEST nem acurácia geral do produto;
+- run `50525928892`, 15.186 casos do DEV-A; nada foi selecionado nem ajustado com estes dados;
+- mede o produto como ele é servido: divisão em trechos, seleção lexical, detector e Judge.
+
+| Métrica (macro) | R (regras, padrão) | F (FactCG servido) | C0 (FactCG isolado) |
+|---|---|---|---|
+| Acurácia balanceada | 56,88% | **64,75%** | 74,14% |
+| Especificidade | 97,55% | 90,93% | 74,35% |
+| Falso suporte | 2,45% | 9,07% | 25,65% |
+| Abstenção | 77,66% | 53,42% | — |
+
+**Resultado:**
+- **F é superior a R** pela regra pré-registrada: +7,87 pp (IC95 +6,70 a +9,03).
+- A queda de especificidade (6,62 pp) ficou abaixo do limite de alerta de 10 pp.
+- O caminho servido perde **9,39 pp** (IC95 8,00 a 10,77) em relação ao modelo isolado. A
+  decomposição dessa perda ainda não foi medida.
+
+Relatório completo: [RESULTADO-SERVED-PATH-FACTCG-DEVA.md](docs/benchmarks/RESULTADO-SERVED-PATH-FACTCG-DEVA.md).
+
 ### Histórico de avaliação — Calibration V2 (DEV, v0.7.0; 7 nov. 2026)
 
 A primeira execução completa da avaliação Calibration V2 no conjunto **LLM-AggreFact (30.420 exemplos, 11 coortes)** foi concluída e documentada. O experimento foi dividido entre **DEV-A** (seleção e métricas probabilísticas cross-fitted) e **DEV-B** (análise LTT), com três modelos avaliados: FactCG, MiniCheck e mDeBERTa.
@@ -160,6 +186,8 @@ O projeto **não é apresentado como certificado**, não garante a detecção de
 O [Status técnico](docs/STATUS.md) é a referência para entregas, verificações e limitações atuais; relatórios antigos descrevem somente a revisão e o commit a que se referem.
 
 ## Começar
+
+**Veja funcionando:** [caso de uso — auditoria de uma resposta de IA sobre um contrato público](examples/caso-contrato-publico/README.md).
 
 Requer Python 3.11, 3.12 ou 3.13.
 

@@ -48,6 +48,9 @@ Este índice só localiza registros; o texto de cada decisão continua sendo a f
 | DEC-032 | Tenant distinto de principal (ADR-013) | Decidida (2026-11-22) | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-032--tenant-distinto-de-principal-adr-013) |
 | DEC-033 | Retenção dos caches cifrados da Phase 1b DEV (P3/A1) | Decidida (2026-11-28): opção A | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-033--retenção-dos-caches-cifrados-da-phase-1b-dev-p3a1) |
 | DEC-034 | Identidades repetidas no DEV fixado da Phase 1b (P3/A1) | Decidida (2026-11-28): opção A | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-034--identidades-repetidas-no-dev-fixado-da-phase-1b-p3a1) |
+| DEC-035 | Leitura C10 do FactCG rejeitada; C0 como baseline oficial (ADR-014) | Decidida (2026-12-04) | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-035--leitura-c10-do-factcg-rejeitada-c0-como-baseline-oficial-adr-014) |
+| DEC-039 | FactCG como componente opcional de stance (ADR-015) | Decidida (2026-12-18) | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-039--factcg-como-componente-opcional-de-stance-adr-015) |
+| DEC-040 | Respostas 422 sem o valor rejeitado (`input`) | Decidida (2026-12-22): opção B | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-040--respostas-422-sem-o-valor-rejeitado-input) |
 
 ## Decisões aprovadas
 
@@ -648,3 +651,24 @@ Reportar:
   - **C:** 90 dias. Valor original da #635; maior exposição.
 - **Recomendação técnica:** A. Minimiza a exposição sem perder a janela de re-agregação, que já é limitada pelos 7 dias dos shards.
 - **Limites:** não altera Judge, Golden, RGC, thresholds nem dados científicos. Não autoriza dispatch de workflows DEV/TEST.
+
+
+## DEC-040 — Respostas 422 sem o valor rejeitado (`input`)
+
+- **Estado:** decidida pelo mantenedor em 2026-12-22, na opção B; registrada em [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-040--respostas-422-sem-o-valor-rejeitado-input).
+- **Numeração:** publicada inicialmente como DEC-039 na #718. Esse número já pertencia à decisão do FactCG opcional (ADR-015, 2026-12-18), e esta decisão foi renumerada para DEC-040 em 2026-12-22, sem mudança de conteúdo. Os números DEC-035 a DEC-038 estão em uso nas PRs #686 e #690.
+- **Contexto:**
+  - o corpo 422 padrão do FastAPI copia cada valor rejeitado no campo `input`;
+  - no `/v1/check` e no `/v2/audit`, um campo de documento confidencial enviado com erro voltava inteiro na resposta, e com ela em qualquer proxy ou log que guarde corpos de erro;
+  - as fixtures congeladas `tests/fixtures/r1-a-error-baseline.json` e `tests/fixtures/r1-a-response-baseline.json` (DEC-005) registram `input` nos corpos 422.
+- **Opções:**
+  - **A:** manter `input`.
+  - **B (decidida):** remover `input` de toda resposta 422, em todas as rotas. Ficam `type`, `loc`, `msg` e `ctx`, o que basta para corrigir a requisição.
+  - **C:** truncar `input` num tamanho fixo.
+- **Emenda às fixtures do DEC-005:**
+  - os bytes capturados não são reescritos e continuam como registro histórico;
+  - os testes passam a esperar o corpo congelado menos o campo `input` de cada erro, serializado como o servidor serializa;
+  - status, `type`, `loc`, `msg`, `ctx` e a ordem dos erros continuam congelados.
+- **Efeito para clientes:** quem lia `input` no 422 deixa de recebê-lo. O schema OpenAPI de erro de validação já trata `input` como opcional.
+- **Limites:** não altera Judge, Golden, RGC, limiares nem respostas 200.
+

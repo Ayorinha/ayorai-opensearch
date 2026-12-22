@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from ayorai_attractor.api.app import app
+from ayorai_attractor.verification.check_models import NON_BLANK_PATTERN as NON_BLANK
 
 
 def test_openapi_snapshot_matches_generated_contract() -> None:
@@ -38,9 +39,9 @@ def test_protected_routes_document_rate_limit_response() -> None:
 
 def test_openapi_documents_non_blank_api_inputs() -> None:
     schemas = app.openapi()["components"]["schemas"]
-    assert schemas["CheckDocument"]["properties"]["text"]["anyOf"][0]["pattern"] == r"\S"
-    assert schemas["CheckRequest"]["properties"]["answer"]["anyOf"][0]["pattern"] == r"\S"
-    assert schemas["FieldSpecModel"]["properties"]["value"]["pattern"] == r"\S"
+    assert schemas["CheckDocument"]["properties"]["text"]["anyOf"][0]["pattern"] == NON_BLANK
+    assert schemas["CheckRequest"]["properties"]["answer"]["anyOf"][0]["pattern"] == NON_BLANK
+    assert schemas["FieldSpecModel"]["properties"]["value"]["pattern"] == NON_BLANK
     label_schema = schemas["FieldSpecModel"]["properties"]["labels"]["items"]
-    assert label_schema["pattern"] == r"\S"
+    assert label_schema["pattern"] == NON_BLANK
     assert label_schema["minLength"] == 1
