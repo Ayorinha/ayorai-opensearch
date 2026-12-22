@@ -1,0 +1,33 @@
+# Alertmanager (deploy/observability/README.md). By default alerts are only visible in
+# the Alertmanager and Prometheus UIs: no notification leaves the server until you
+# configure a receiver. Credentials go in files under /etc/alertmanager/secrets (the
+# secrets/ directory, never committed), referenced with *_file options.
+route:
+  receiver: local-only
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  # To notify, add a receiver below and route to it, for example:
+  # routes:
+  #   - receiver: ops-webhook
+  #     matchers: ['severity=~"page|ticket"']
+
+receivers:
+  - name: local-only
+  # - name: ops-webhook
+  #   webhook_configs:
+  #     - url_file: /etc/alertmanager/secrets/webhook_url
+  #       send_resolved: true
+  # - name: ops-email
+  #   email_configs:
+  #     - to: ops@example.com.br
+  #       from: alertas@example.com.br
+  #       smarthost: smtp.example.com.br:587
+  #       auth_username: alertas@example.com.br
+  #       auth_password_file: /etc/alertmanager/secrets/smtp_password
+
+inhibit_rules:
+  # The public endpoint being down explains a failing synthetic check.
+  - source_matchers: [alertname="AttractorPublicEndpointDown"]
+    target_matchers: [alertname="AttractorCheckProbeFailing"]
