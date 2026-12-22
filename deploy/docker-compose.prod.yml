@@ -1,0 +1,72 @@
+# Production override for a single server (own machine or VM), used together with the
+# base file:
+#
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build
+#
+# What it adds to docker-compose.yml (see deploy/README.md):
+#   * Caddy in front, the only published service (80/443), with automatic HTTPS;
+#   * the API no longer published on the host: it is reachable only through Caddy;
+#   * a fixed address for Caddy, so FORWARDED_ALLOW_IPS trusts exactly one proxy;
+#   * restart policies and bounded container logs.
+# The API container keeps every hardening setting of the base file.
+
+services:
+  attractor:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      FORWARDED_ALLOW_IPS: 172.30.0.10
+    networks:
+      edge:
+        ipv4_address: 172.30.0.20
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  caddy:
+    # Official image, pinned by digest (caddy:2.11-alpine, Apache-2.0).
+    image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      attractor:
+        condition: service_healthy
+    environment:
+      ATTRACTOR_DOMAIN: ${ATTRACTOR_DOMAIN:?set ATTRACTOR_DOMAIN in .env to the public DNS name}
+      ATTRACTOR_ACME_EMAIL: ${ATTRACTOR_ACME_EMAIL:?set ATTRACTOR_ACME_EMAIL in .env (certificate expiry notices)}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      edge:
+        ipv4_address: 172.30.0.10
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  caddy-data:
+  caddy-config:
