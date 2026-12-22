@@ -4,9 +4,8 @@ Prometheus, Alertmanager, a blackbox prober and node-exporter, as a third Compos
 on top of the production stack (`deploy/README.md`). No secret is stored in these files:
 keys are files on the server, under directories that git ignores.
 
-On 2026-12-22 the configuration was checked with the official tools and the pieces were
-run together with the official release binaries against a local API (see "What was
-tested"). Nothing was deployed.
+On 2026-12-22 the configuration was checked with the official tools and the whole stack
+ran with Docker Compose on a local machine (see "What was tested"). Nothing was deployed.
 
 | File | Role |
 |---|---|
@@ -149,17 +148,14 @@ On the server, after starting:
    `AttractorDown` and `AttractorNotReady` appear in Alertmanager. Start it again and the
    alerts resolve.
 
-## Pinning the images
+## Image pins
 
-The Prometheus images in `docker-compose.observability.yml` are pinned by version tag.
-Their digests could not be read on 2026-12-22 (Docker Hub refused anonymous requests: rate
-limit). Before production, pin each one by digest, like every other image in the project:
+Every image is pinned by tag and digest (the official multi-platform index, read from the
+registry on 2026-12-22). To update one, read the new digest and replace both:
 
 ```bash
-docker buildx imagetools inspect prom/prometheus:v3.17.0 --format '{{json .Manifest.Digest}}'
+docker buildx imagetools inspect prom/prometheus:<tag> --format '{{json .Manifest.Digest}}'
 ```
-
-and write `image: prom/prometheus:v3.17.0@sha256:…`. cAdvisor is already pinned by digest.
 
 ## What was tested (2026-12-22)
 
@@ -180,9 +176,25 @@ and write `image: prom/prometheus:v3.17.0@sha256:…`. cAdvisor is already pinne
     Alertmanager.
 - **Single-scope keys:** the metrics key received 200 on `/metrics` and 403 on
   `/v1/check`; the probe key received the opposite.
+- **Compose stack (pinned images):** the stack ran with `ATTRACTOR_DOMAIN=localhost`,
+  key-file mode and throwaway keys. It comprised the API, Caddy, Prometheus,
+  Alertmanager, blackbox, node-exporter and cAdvisor.
+  - **Targets:** every target was `UP`. The 22 rules were healthy, and none fired while
+    the system was healthy.
+  - **Synthetic check:** `/v1/check` returned `probe_success 1`.
+  - **Keys through Caddy:** a user key received 200 on `/v1/check` and 403 on `/metrics`.
+    The metrics key received 403 on `/v1/check`.
+  - **Alert path:** stopping the API raised `AttractorDown` and `AttractorNotReady` in
+    Alertmanager, and both resolved after it started again.
+- **Defects found and fixed in that run:**
+  - the blackbox image runs as root, and root without capabilities cannot read a key
+    file owned by 65534 with mode 400. The monitoring services now run as `65534:65534`;
+  - `rslave` on the node-exporter mount fails where `/` is not a shared mount, so it was
+    removed.
 - **Not tested:**
-  - the Compose stack with the Docker images (not pulled because of the rate limit);
-  - cAdvisor;
+  - per-container series from cAdvisor: it started and was scraped, but in this
+    environment it did not label the containers by name, so `AttractorContainerMemoryHigh`
+    is not verified;
   - the public probe against a real certificate;
   - notifications to a real receiver;
   - the FactCG image.

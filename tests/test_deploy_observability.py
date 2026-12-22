@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -80,7 +81,14 @@ def test_no_inline_credentials_anywhere() -> None:
         )
         assert not forbidden.search(text), f"inline credential in {path.name}"
     for directory in (OBS / "secrets", ROOT / "deploy" / "secrets"):
-        assert sorted(p.name for p in directory.iterdir()) == [".gitignore"]
+        tracked = subprocess.run(
+            ["git", "ls-files", str(directory.relative_to(ROOT))],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split()
+        assert [Path(name).name for name in tracked] == [".gitignore"]
         assert (directory / ".gitignore").read_text(encoding="utf-8").splitlines()[1:] == [
             "*",
             "!.gitignore",
@@ -93,6 +101,9 @@ def test_uis_are_loopback_only_and_services_are_hardened() -> None:
             assert port.startswith("127.0.0.1:"), f"{name} publishes {port} beyond loopback"
         assert service["read_only"] is True, name
         assert service["cap_drop"] == ["ALL"], name
+        assert re.fullmatch(r"[a-z0-9./-]+:v[0-9.]+@sha256:[0-9a-f]{64}", service["image"]), name
+    for name in ("prometheus", "alertmanager", "blackbox", "node-exporter"):
+        assert _compose()["services"][name]["user"] == "65534:65534", name
     assert _compose()["services"]["cadvisor"]["profiles"] == ["containers"]
 
 

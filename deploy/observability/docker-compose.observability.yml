@@ -8,7 +8,7 @@
 # memory, is opt-in (profile "containers") because it needs read access to the Docker
 # socket. No secret lives in these files: keys are read from deploy/observability/secrets/.
 #
-# Image digests: IMAGE-DIGESTS-PENDING, see README "Pinning the images".
+# Every image is pinned by digest (official multi-platform index, read on 2026-12-22).
 
 x-hardening: &hardening
   restart: unless-stopped
@@ -24,7 +24,8 @@ x-hardening: &hardening
 services:
   prometheus:
     <<: *hardening
-    image: prom/prometheus:v3.17.0
+    user: "65534:65534"
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -45,7 +46,8 @@ services:
 
   alertmanager:
     <<: *hardening
-    image: prom/alertmanager:v0.35.1
+    user: "65534:65534"
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
       - --storage.path=/alertmanager
@@ -61,7 +63,10 @@ services:
 
   blackbox:
     <<: *hardening
-    image: prom/blackbox-exporter:v0.30.0
+    # Unprivileged user that owns the key files (README, step 2). The blackbox image
+    # would otherwise run as root, which cannot read them without capabilities.
+    user: "65534:65534"
+    image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
     command:
       - --config.file=/etc/blackbox/blackbox.yml
     volumes:
@@ -73,12 +78,15 @@ services:
 
   node-exporter:
     <<: *hardening
-    image: prom/node-exporter:v1.13.1
+    user: "65534:65534"
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
     command:
       - --path.rootfs=/host
     pid: host
     volumes:
-      - /:/host:ro,rslave
+      # Without "rslave" so it also starts where / is not a shared mount; filesystems
+      # mounted after start appear only after the exporter restarts.
+      - /:/host:ro
     networks:
       edge:
         ipv4_address: 172.30.0.33
