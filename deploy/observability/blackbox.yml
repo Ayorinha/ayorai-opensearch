@@ -1,0 +1,33 @@
+# Blackbox exporter modules (deploy/observability/README.md). The probe key is read from
+# a file; no secret lives here.
+modules:
+  http_ready:
+    prober: http
+    timeout: 5s
+    http:
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp: ['"status":"ready"']
+
+  https_health:
+    prober: http
+    timeout: 10s
+    http:
+      valid_status_codes: [200]
+      fail_if_not_ssl: true
+      fail_if_body_not_matches_regexp: ['"status":"ok"']
+
+  # Synthetic, fixed and non-confidential claim and document. Needs a key with only the
+  # "verify" scope. The timeout covers the first FactCG model load.
+  v1_check:
+    prober: http
+    timeout: 55s
+    http:
+      method: POST
+      headers:
+        Content-Type: application/json
+      body: '{"claims":["Atlas has 120 employees."],"documents":[{"id":"probe","text":"Atlas has 120 employees in Lisbon."}]}'
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp: ['"verdict":"[a-z_]+"']
+      authorization:
+        type: Bearer
+        credentials_file: /etc/blackbox/secrets/probe_api_key
