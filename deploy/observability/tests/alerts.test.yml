@@ -1,0 +1,109 @@
+# Unit tests for the alert rules (deploy/observability/README.md, "Validation"):
+#   promtool test rules deploy/observability/tests/alerts.test.yml
+rule_files:
+  - ../alerts-infra.yml
+  - ../../../docker/observability/prometheus-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: readiness probe fails for 2 minutes
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="probe-ready",instance="http://attractor:8000/ready"}'
+        values: "1 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: AttractorNotReady
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: AttractorNotReady
+        exp_alerts:
+          - exp_labels: {severity: page, job: probe-ready, instance: "http://attractor:8000/ready"}
+            exp_annotations:
+              summary: "GET /ready fails: the audit database does not answer."
+              runbook: "docs/observability/SLO-AND-ALERTS.md#recuperação"
+
+  - name: certificate expiring in 10 days
+    interval: 1m
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="probe-public",instance="https://api.example.com.br/health"}'
+        values: "864000+0x150"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: AttractorCertificateExpiringSoon
+        exp_alerts: []
+      - eval_time: 2h
+        alertname: AttractorCertificateExpiringSoon
+        exp_alerts:
+          - exp_labels: {severity: ticket, job: probe-public, instance: "https://api.example.com.br/health"}
+            exp_annotations:
+              summary: "The public TLS certificate expires in less than 14 days: Caddy renewal is failing."
+
+  - name: synthetic check fails for 15 minutes
+    interval: 5m
+    input_series:
+      - series: 'probe_success{job="probe-check",instance="http://attractor:8000/v1/check"}'
+        values: "0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AttractorCheckProbeFailing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: AttractorCheckProbeFailing
+        exp_alerts:
+          - exp_labels: {severity: page, job: probe-check, instance: "http://attractor:8000/v1/check"}
+            exp_annotations:
+              summary: "The synthetic /v1/check fails for 15 minutes (stance detector, FactCG model or key)."
+
+  - name: crash loop
+    interval: 5m
+    input_series:
+      - series: 'attractor_process_start_time_seconds{job="ayorai-attractor",instance="attractor:8000"}'
+        values: "100 400 700 1000 1000"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AttractorRestarting
+        exp_alerts:
+          - exp_labels: {severity: page, job: ayorai-attractor, instance: "attractor:8000"}
+            exp_annotations:
+              summary: "The API process restarted more than twice in 30 minutes (crash loop or out of memory)."
+
+  - name: one restart is not a crash loop
+    interval: 5m
+    input_series:
+      - series: 'attractor_process_start_time_seconds{job="ayorai-attractor",instance="attractor:8000"}'
+        values: "100 400 400 400 400"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AttractorRestarting
+        exp_alerts: []
+
+  - name: disk below 15 percent
+    interval: 5m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{fstype="ext4",mountpoint="/",instance="node-exporter:9100",job="node"}'
+        values: "10+0x6"
+      - series: 'node_filesystem_size_bytes{fstype="ext4",mountpoint="/",instance="node-exporter:9100",job="node"}'
+        values: "100+0x6"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: HostDiskLow
+        exp_alerts:
+          - exp_labels: {severity: page, fstype: ext4, mountpoint: "/", instance: "node-exporter:9100", job: node}
+            exp_annotations:
+              summary: "Less than 15% free on the root filesystem (audit database and Docker volumes)."
+
+  - name: API scrape down
+    interval: 1m
+    input_series:
+      - series: 'up{job="ayorai-attractor",instance="attractor:8000"}'
+        values: "0 0 0 0"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: AttractorDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: ayorai-attractor, instance: "attractor:8000"}
+            exp_annotations:
+              summary: "A replica does not answer the /metrics scrape."
+              runbook: "docs/manual/05-operacao.md#parada-diagnóstico-e-recuperação"
