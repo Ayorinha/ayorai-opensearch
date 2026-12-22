@@ -1,6 +1,6 @@
 # Critérios de conclusão do projeto
 
-**Estado:** PROPOSTO em 2026-12-22, por recomendação do mantenedor. Este documento só vale depois de aprovado pelo mantenedor, com a linha de estado trocada para "APROVADO pelo mantenedor em AAAA-MM-DD" num commit próprio. Mudanças posteriores entram por emenda datada.
+**Estado:** APROVADO pelo mantenedor em 2026-12-22. Proposto em 2026-12-22, por recomendação do mantenedor. Mudanças posteriores entram por emenda datada.
 
 ## Princípio
 
