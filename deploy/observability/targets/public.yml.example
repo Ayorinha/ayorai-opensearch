@@ -1,0 +1,2 @@
+# Copy to targets/public.yml and set the public DNS name (the same as ATTRACTOR_DOMAIN).
+- targets: ["https://api.example.com.br/health"]

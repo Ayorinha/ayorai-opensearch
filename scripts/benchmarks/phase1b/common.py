@@ -129,7 +129,13 @@ def safe_failure(exc: BaseException) -> dict[str, str]:
 
 
 def atomic_write_bytes(path: Path, payload: bytes, *, mode: int = 0o600) -> None:
-    """Atomically replace a file with restrictive permissions and durable contents."""
+    """Atomically replace a file after syncing its contents.
+
+    The parent-directory fsync is best-effort: OSError from opening, syncing, or closing
+    the directory descriptor is swallowed. If opening or syncing fails, persistence of
+    the directory entry across a sudden system failure is not guaranteed; callers are not
+    notified that directory-entry durability could not be confirmed.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
@@ -149,6 +155,7 @@ def atomic_write_bytes(path: Path, payload: bytes, *, mode: int = 0o600) -> None
             finally:
                 os.close(directory_fd)
         except OSError:
+            # The replacement has happened; directory-entry durability is best-effort.
             pass
     except BaseException:
         try:

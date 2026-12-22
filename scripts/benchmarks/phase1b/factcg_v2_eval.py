@@ -50,6 +50,7 @@ from scripts.benchmarks.phase1b.error_analysis import (  # noqa: E402
     MIN_CELL,
     crossfit_predictions,
 )
+from scripts.benchmarks.phase1b.factcg_r3_stats import preregistration_approved  # noqa: E402
 
 SCHEMA_VERSION = "phase1b-factcg-v2-eval-v2"
 PREREGISTRATION = Path("docs/benchmarks/PREREG-FACTCG-V2-INFERENCE.md")
@@ -948,7 +949,9 @@ def evaluate(
 
 def _require_approved_preregistration() -> None:
     text = (ROOT / PREREGISTRATION).read_text(encoding="utf-8")
-    if APPROVAL_LINE not in text:
+    # The status line itself must be the approval (shared gate of the Phase 1b studies):
+    # a substring search also accepted the approval line quoted in instructions.
+    if not preregistration_approved(text, APPROVAL_LINE):
         raise SystemExit("preregistration is not approved by the maintainer; refusing to run")
 
 

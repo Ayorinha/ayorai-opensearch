@@ -70,6 +70,9 @@ port 8000 is not published on the host: everything goes through Caddy.
 
 ## 4. Monitoring
 
+A ready-made Prometheus, Alertmanager and probe stack for this server is in
+[`observability/README.md`](observability/README.md).
+
 - Liveness `GET /health` and readiness `GET /ready`, both without a key.
 - `GET /metrics` (Prometheus, with a key): counts per route and status, latency
   histograms, audit write failures. Alert rules: `docker/observability/prometheus-alerts.yml`;

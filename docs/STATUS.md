@@ -1,10 +1,35 @@
 # AYORAI ATTRACTOR — Engineering Status
 
-Updated: 2026-12-20 (see the first update below). Previous header: 2026-11-21 — `main` @ `a91da0fb6d451b20433f0952516ec6d5e733bc39` (merge PR #621). Post-closure audit: [audit/POST-CLOSURE-AUDIT-2026-11-21.md](audit/POST-CLOSURE-AUDIT-2026-11-21.md). Next-release preparation: [engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md).
+Updated: 2026-12-22 — `main` @ `3c656f8156ddaf9f67a51ac30f1e0be604361d2a` (merge PR #719; see the first update below). Previous update: 2026-12-20. Previous header: 2026-11-21 — `main` @ `a91da0fb6d451b20433f0952516ec6d5e733bc39` (merge PR #621). Post-closure audit: [audit/POST-CLOSURE-AUDIT-2026-11-21.md](audit/POST-CLOSURE-AUDIT-2026-11-21.md). Next-release preparation: [engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md).
 
 This file is the single source of current project status. Historical documents describe the SHA they audited and must not be treated as a live status dashboard.
 
 Historical snapshots and the previous execution-cycle merge table are preserved in [docs/history/STATUS-SNAPSHOTS.md](history/STATUS-SNAPSHOTS.md).
+
+## Atualização — 2026-12-22 (decomposição pronta para execução; 422 sem `input`; deploy em servidor próprio)
+
+`main` @ `3c656f8`. Integradas desde a atualização de 2026-12-20, cada uma com CI verde no HEAD final e autorização escrita do mantenedor para aquela PR:
+
+| PR | Commit na `main` | Conteúdo |
+|---|---|---|
+| #713 | `19a8910` | Resultado do caminho servido no README e status de 2026-12-20 |
+| #715 | `2618b3a` | Detector por regras v20 (R2): o atributo de um número vem só da sua frase |
+| #714 | `2481616` | Pré-registro da decomposição da perda do caminho servido, aprovado pelo mantenedor em 2026-12-21 ([benchmarks/PREREG-SERVED-PATH-DECOMPOSITION-DEVA.md](benchmarks/PREREG-SERVED-PATH-DECOMPOSITION-DEVA.md)). O título da PR ainda diz "proposto" |
+| #716 | `f0bfef1` | Implementação do estudo: braços F e A1 a A4, controle de implementação A4 = C0 e workflow protegido |
+| #718 | `e37db00` | DEC-040, opção B: nenhuma resposta 422 devolve o valor rejeitado (`input`). Mudança incompatível para quem lia esse campo; as fixtures congeladas do DEC-005 foram preservadas |
+| #717 | `10e6c94` | Imagem base `python:3.12-slim@sha256:d3483490…` nas duas imagens (padrão e FactCG); substitui a #675 |
+| #719 | `3c656f8` | `deploy/`: produção em servidor próprio com Caddy (HTTPS automático), backup online e restauração, runbook em [../deploy/README.md](../deploy/README.md) |
+
+- **Verificação local em `3c656f8` (2026-12-22):** `scripts/reproduce.py` passou. Golden v0 7/30 (BA 0,42735), Golden v0.1 11/30 (BA 0,502671), Judge 6/6 e 4.231 testes. São as referências aprovadas; os hashes do Golden não mudaram.
+- **Estudo de decomposição (run `51005382209`):** disparado na `main` @ `f0bfef1` com `c0_control=official-score-cache` e baseline `46191173647`. Aguarda a aprovação do mantenedor no Environment `international-benchmark-maintainer-approval`. O cache do C0 expira em 2026-12-29. Nenhum resultado existe ainda.
+- **Deploy:** testado de ponta a ponta só localmente, com `localhost` e certificado local. Não houve implantação real; certificado público e carga prolongada não foram testados.
+- **Revisão:** essas PRs foram integradas sem revisão humana independente; a autorização do mantenedor não substitui essa revisão.
+- **Pendências do mantenedor:**
+  - aprovar a run `51005382209` antes de 2026-12-29;
+  - decidir sobre o `/ready` com FactCG, o que exige emenda à ADR-015;
+  - número da versão confirmado em 2026-12-22 (v0.9.0); registro da DEC-035 e da DEC-040 (o 422, renumerado porque DEC-039 já era a decisão do FactCG) autorizado em 2026-12-22 e proposto na #727;
+  - definir a data e publicar a v0.9.0 ([engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md));
+  - implantar no servidor próprio.
 
 ## Atualização — 2026-12-20 (caminho servido medido; correções integradas)
 
