@@ -1,5 +1,5 @@
 # Hash-locked runtime and build dependencies of the Docker image.
-# Resolved inside the pinned base image (python:3.12-slim@sha256:5e2bdb1b..., CPython
+# Resolved inside the pinned base image (python:3.12-slim@sha256:d3483490..., CPython
 # 3.12.16, linux/amd64) from pyproject.toml with pip --dry-run --report, binary
 # wheels only. Regenerate whenever pyproject.toml or the base digest changes.
 annotated-doc==0.0.6 \
