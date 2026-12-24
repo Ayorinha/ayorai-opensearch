@@ -111,6 +111,7 @@ def test_deploy_rehearsal_covers_the_documented_checks() -> None:
         "bash deploy/restore.sh",
         "verify_all()",
         'docker volume rm "${project}_attractor-audit"',
+        "host ports 80/443 are in use",
     ):
         assert needle in script, needle
     # Secrets are generated per run and never echoed.

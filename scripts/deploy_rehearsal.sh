@@ -84,6 +84,25 @@ wait_healthy() {
   fail "attractor did not become healthy"
 }
 
+# The stack publishes 80 and 443 on the host. A busy port would fail later with a
+# Docker bind error; wait a little for it to free, then fail naming the listener.
+ports_busy() {
+  python3 - <<'PYP'
+import socket, sys
+for port in (80, 443):
+    with socket.socket() as s:
+        s.settimeout(1)
+        if s.connect_ex(("127.0.0.1", port)) == 0:
+            sys.exit(0)
+sys.exit(1)
+PYP
+}
+for _ in $(seq 1 30); do ports_busy || break; sleep 2; done
+if ports_busy; then
+  (ss -ltnp '( sport = :80 or sport = :443 )' || true) >&2
+  fail "host ports 80/443 are in use; free them before the rehearsal"
+fi
+
 "${compose[@]}" up -d --build --quiet-pull
 wait_healthy
 pass "stack up: attractor healthy"
