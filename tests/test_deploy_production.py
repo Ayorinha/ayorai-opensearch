@@ -82,3 +82,37 @@ def test_env_example_documents_the_production_variables_commented_out() -> None:
     for name in ("COMPOSE_FILE", "ATTRACTOR_DOMAIN", "ATTRACTOR_ACME_EMAIL"):
         assert any(line.startswith(f"# {name}=") for line in lines)
         assert not any(line.startswith(f"{name}=") for line in lines)
+
+
+def test_deploy_rehearsal_runs_in_ci_without_secrets() -> None:
+    workflow = yaml.safe_load(
+        (ROOT / ".github/workflows/deploy-rehearsal.yml").read_text(encoding="utf-8")
+    )
+    assert workflow["permissions"] == {"contents": "read"}
+    steps = workflow["jobs"]["deploy-rehearsal"]["steps"]
+    assert steps[-1]["run"] == "bash scripts/deploy_rehearsal.sh HEAD"
+    assert "secrets." not in (ROOT / ".github/workflows/deploy-rehearsal.yml").read_text()
+    # PyYAML reads the "on" key as True.
+    for trigger in ("pull_request", "push"):
+        paths = workflow[True][trigger]["paths"]
+        required = {"deploy/**", "docker/Dockerfile", "src/**", "scripts/deploy_rehearsal.sh"}
+        assert required <= set(paths)
+
+
+def test_deploy_rehearsal_covers_the_documented_checks() -> None:
+    script = (ROOT / "scripts/deploy_rehearsal.sh").read_text(encoding="utf-8")
+    for needle in (
+        "deploy/docker-compose.prod.yml",
+        "--cacert",
+        "308 https://localhost/health",
+        "413",
+        "strict-transport-security",
+        "bash deploy/backup.sh",
+        "bash deploy/restore.sh",
+        "verify_all()",
+        'docker volume rm "${project}_attractor-audit"',
+    ):
+        assert needle in script, needle
+    # Secrets are generated per run and never echoed.
+    assert "secrets.token_hex(32)" in script
+    assert not re.search(r"echo[^\n]*api_key", script)
