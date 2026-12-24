@@ -1,0 +1,20 @@
+# Temporary, documented exceptions for the FactCG image vulnerability scan.
+# Decided by the maintainer on 2026-12-24 (option B). Each entry is pinned to the exact
+# package version, so updating the package makes the exception stop matching.
+# The workflow fails after `review-by`, which forces the decision to be revisited.
+#
+# GHSA-p9cj-vqc4-6qf6 (High, fixed in transformers 5.25.0): the `transformers serve`
+# command does not enforce its model pin, so unauthenticated clients can load
+# arbitrary models. AYORAI never runs `transformers serve`: a search of src/, scripts/,
+# docker/ and .github/ on 2026-12-24 found no use of it, and the image entrypoint is the
+# AYORAI API. Updating to 5.25.0 adds two new dependencies (kernels, tomlkit) to the
+# hash-pinned inference stack, so that update waits for the served-path decomposition
+# study (run 51005382209) and its own dependency review.
+review-by: "2027-01-31"
+ignore:
+  - vulnerability: GHSA-p9cj-vqc4-6qf6
+    reason: "transformers serve is never run by AYORAI; maintainer decision 2026-12-24, review by 2027-01-31"
+    package:
+      name: transformers
+      version: 5.24.0
+      type: python
