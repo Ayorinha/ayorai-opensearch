@@ -136,6 +136,22 @@ Not tested here: a public certificate (it needs a real domain and an open port 8
 long-running load. The capacity measured on 2026-11-21 is in
 `docs/benchmarks/CAPACITY-2026-11-21.md`.
 
+## Automatic rehearsal
+
+`scripts/deploy_rehearsal.sh` repeats sections 2, 3, 5 and 6 on a clean export of a
+commit, with throwaway secrets and `ATTRACTOR_DOMAIN=localhost`. Every HTTPS check
+verifies the certificate against Caddy's local CA. Backup and restore are tested
+against a real loss: the data volume is removed, an empty API comes up (the trace
+answers 404), then `restore.sh` brings the trace back and `verify_all()` must report no
+invalid entry. The workflow `deploy-rehearsal.yml` runs it on every change to
+`deploy/`, the image or `src/`, and on `main`. It needs the host ports 80 and 443 free:
+
+```bash
+bash scripts/deploy_rehearsal.sh            # HEAD; or a tag / commit
+```
+
+It still does not test a public certificate or long-running load.
+
 ## Dependency record (AGENTS.md §6.1)
 
 Caddy: open source (Apache-2.0), maintained by the Caddy project (United States),
