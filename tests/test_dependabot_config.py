@@ -30,6 +30,14 @@ def test_the_cpu_torch_pin_is_not_updated() -> None:
     assert "+cpu \\" in lock
 
 
+def test_the_protected_phase1b_lock_is_not_updated() -> None:
+    """DEC-041: the key-holding jobs' lock changes only by maintainer authorization."""
+    excluded = _update("pip")["exclude-paths"]
+    assert "requirements-phase1b-protected.txt" in excluded
+    lock = (ROOT / "requirements-phase1b-protected.txt").read_text(encoding="utf-8")
+    assert "\nhuggingface-hub==0.34.4 \\\n" in lock
+
+
 def test_the_image_python_line_is_held_to_the_lock() -> None:
     docker = _update("docker")
     assert docker["directory"] == "/docker"
