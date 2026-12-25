@@ -6,6 +6,12 @@ updates:
     # exact pins are part of the recorded provenance and change only by decision.
     exclude-paths:
       - "requirements-benchmark-pilot.txt"
+      # PyTorch CPU wheel from the official CPU index (version "+cpu"). Dependabot
+      # resolves torch on PyPI and writes the hashes of the PyPI (CUDA) wheels, which
+      # the CPU index never serves, so every install fails (#730). This pin changes
+      # only by hand: hash of the CPU wheel read from download.pytorch.org, then the
+      # phase1b-inference-equivalence workflow on the PR.
+      - "requirements-phase1b-torch-cpu.txt"
     schedule:
       interval: weekly
   - package-ecosystem: github-actions

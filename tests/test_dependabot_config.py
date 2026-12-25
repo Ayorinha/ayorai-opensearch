@@ -22,6 +22,14 @@ def test_the_historical_benchmark_environment_is_not_updated() -> None:
         assert (ROOT / pip["directory"].lstrip("/") / path).is_file(), path
 
 
+def test_the_cpu_torch_pin_is_not_updated() -> None:
+    """Dependabot writes PyPI (CUDA) hashes for torch; the CPU index never serves them."""
+    excluded = _update("pip")["exclude-paths"]
+    assert "requirements-phase1b-torch-cpu.txt" in excluded
+    lock = (ROOT / "requirements-phase1b-torch-cpu.txt").read_text(encoding="utf-8")
+    assert "+cpu \\" in lock
+
+
 def test_the_image_python_line_is_held_to_the_lock() -> None:
     docker = _update("docker")
     assert docker["directory"] == "/docker"
