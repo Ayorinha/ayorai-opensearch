@@ -12,6 +12,10 @@ updates:
       # only by hand: hash of the CPU wheel read from download.pytorch.org, then the
       # phase1b-inference-equivalence workflow on the PR.
       - "requirements-phase1b-torch-cpu.txt"
+      # Hash lock of the protected Phase 1b DEV jobs that hold the gold-label and
+      # artifact keys (huggingface-hub 0.34.4, among others). It changes only with
+      # the maintainer's explicit authorization (DEC-041, #731).
+      - "requirements-phase1b-protected.txt"
     schedule:
       interval: weekly
   - package-ecosystem: github-actions
