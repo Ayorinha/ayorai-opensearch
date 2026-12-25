@@ -15,15 +15,15 @@ authors:
 repository-code: "https://github.com/Ayorinha/ayorai-opensearch"
 url: "https://github.com/Ayorinha/ayorai-opensearch"
 doi: "10.5281/zenodo.23125082"
-# The top-level DOI is the concept DOI. The v0.8.0 version DOI was still pending
-# Zenodo registration on 2026-11-21; retain the confirmed v0.7.0 identifier below.
+# The top-level DOI is the concept DOI. The v0.8.0 and v0.9.0 version DOIs are not yet
+# recorded here; retain the confirmed v0.7.0 identifier below until Zenodo registers them.
 identifiers:
   - type: doi
     value: "10.5281/zenodo.24045951"
     description: "Version DOI for v0.7.0"
 license: "Apache-2.0"
-version: "0.8.0"
-date-released: 2026-11-13
+version: "0.9.0"
+date-released: 2026-12-24
 keywords:
   - "artificial intelligence"
   - "AI safety"
