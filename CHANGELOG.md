@@ -8,6 +8,10 @@ All notable changes to AYORAI ATTRACTOR are documented here.
 
 - O Dependabot não propõe mais atualizações do torch do índice CPU, que recebia hashes de wheels do PyPI e quebrava a instalação (#739, #730 fechada), nem do lock protegido da Phase 1b, que mantém o `huggingface-hub` 0.34.4 e muda só com autorização do mantenedor (DEC-041, #731 fechada).
 
+### Segurança
+
+- A imagem Docker da API passa a usar o PyYAML 6.0.5, que corrige a CVE-2026-142207 (consumo de CPU ao construir inteiros sexagesimais sem limite). O `docker/requirements.lock` fixava a 6.0.3, que está na faixa afetada (até 6.0.4).
+
 ## [0.9.0] — 2026-12-24
 
 Versão de produto, de segurança e de operação. Traz uma única avaliação confirmatória no TEST do LLM-AggreFact, com resultado negativo para a leitura C10 do FactCG (ver "Benchmark LLM-AggreFact"); nenhum resultado RGC, e o protocolo RGC permanece não congelado.
