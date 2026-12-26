@@ -127,6 +127,16 @@ As quatro que restavam pendentes nesse registro (DEC-001, DEC-003, DEC-004 e DEC
   - autorização expressa do mantenedor para o gasto.
 - **Consequências:** até lá, `received_at` e os checkpoints têm hora declarada pelo operador, e não se afirma hora certificada.
 
+## DEC-042 — PyYAML 6.0.5 no lock protegido da Phase 1b (CVE-2026-142207)
+
+- **Data da decisão:** 2026-12-26
+- **Decisor e mantenedor:** Anderson Leon Ayora
+- **Forma:** aprovação escrita do mantenedor ("Eu aprovo tudo") à lista de pendências que apresentava, como opção, atualizar só o PyYAML do lock protegido para a 6.0.5. É a autorização explícita que a DEC-041 exige para mudar esse lock.
+- **Contexto:** `requirements-phase1b-protected.txt` fixava o PyYAML 6.0.4, dentro da faixa afetada pela CVE-2026-142207 (até 6.0.4: consumo de CPU ao construir inteiros sexagesimais sem limite). A imagem da API (#746) e o lock de inferência (#743) já usam a 6.0.5.
+- **Decisão:** só o bloco do `pyyaml` do lock protegido passa para a 6.0.5, com os mesmos 75 hashes do lock de inferência. Os demais pins, inclusive `huggingface-hub==0.34.4`, ficam iguais.
+- **Continua valendo:** a DEC-041. O arquivo segue fora do Dependabot, e qualquer outra mudança depende de nova autorização.
+- **Limites:** não altera workflow, artefato histórico, resultado, limiar nem métrica. A execução 51005382209, já criada no commit `f0bfef1e`, instala o lock daquele commit e não é afetada.
+
 ## DEC-041 — Lock protegido da Phase 1b fora das atualizações automáticas
 
 - **Data da decisão:** 2026-12-25
