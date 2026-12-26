@@ -114,7 +114,15 @@ def _flaky(failures: list[BaseException], payload: bytes = b"zip"):
 
 
 @pytest.mark.parametrize(
-    "error", [_http_error(503), _http_error(429), URLError("reset"), TimeoutError()]
+    "error",
+    [
+        _http_error(503),
+        _http_error(429),
+        URLError("reset"),
+        TimeoutError(),
+        ConnectionError("connection failed"),
+        ConnectionResetError("connection reset"),
+    ],
 )
 def test_fetch_retries_transient_failures_with_backoff(error: BaseException) -> None:
     read, calls = _flaky([error, error])
