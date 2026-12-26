@@ -127,6 +127,20 @@ As quatro que restavam pendentes nesse registro (DEC-001, DEC-003, DEC-004 e DEC
   - autorização expressa do mantenedor para o gasto.
 - **Consequências:** até lá, `received_at` e os checkpoints têm hora declarada pelo operador, e não se afirma hora certificada.
 
+## DEC-041 — Lock protegido da Phase 1b fora das atualizações automáticas
+
+- **Data da decisão:** 2026-12-25
+- **Decisor e mantenedor:** Anderson Leon Ayora
+- **Forma:** escolha escrita do mantenedor da opção A, entre as opções A e B apresentadas para a #731, com a instrução de registrar a decisão.
+- **Contexto:** a #731, aberta pelo Dependabot, levava o `huggingface-hub` de 0.34.4 para 2.8.0 em `requirements-phase1b-protected.txt`, junto com o lock de inferência. Esse arquivo é o lock com hashes dos jobs da Phase 1b DEV que guardam as chaves dos rótulos gold e dos artefatos (plan, aggregate, re-aggregate, cache experiment), e registra o 0.34.4 como entrada. Não havia alerta conhecido no OSV para o 0.34.4 nem para o 2.5.0 (auditoria de 2026-12-24).
+- **Decisão (opção A):**
+  - a #731 é fechada sem merge;
+  - `requirements-phase1b-protected.txt` sai das atualizações automáticas (`exclude-paths` em `.github/dependabot.yml`), como já estavam o lock do piloto e o torch CPU (#739);
+  - o ambiente protegido mantém `huggingface-hub==0.34.4`;
+  - qualquer mudança futura nesse lock depende de autorização explícita do mantenedor.
+- **Separação mantida:** inferência (`requirements-phase1b-inference.txt`), imagem FactCG (`docker/requirements-factcg.lock`) e ambiente protegido (`requirements-phase1b-protected.txt`) continuam como arquivos distintos. Os dois primeiros seguem recebendo propostas do Dependabot, validadas pelo workflow de equivalência.
+- **Limites:** não altera nenhum pin, lock, workflow, artefato histórico, resultado, limiar nem métrica. Decisão restrita à governança do lock protegido.
+
 ## DEC-040 — Respostas 422 sem o valor rejeitado (`input`)
 
 - **Data da decisão:** 2026-12-22
