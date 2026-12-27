@@ -15,7 +15,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-blue)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23125082.svg)](https://doi.org/10.5281/zenodo.23125082)
 
-**Versão atual:** `0.8.0` · [Release v0.8.0](https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.8.0) · **DOI de versão v0.8.0:** pendente de registro no Zenodo (2026-11-21) · [DOI da versão v0.7.0](https://doi.org/10.5281/zenodo.24045951) · [DOI de conceito](https://doi.org/10.5281/zenodo.23125082)
+**Versão atual:** `0.9.0` · [Release v0.9.0](https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.9.0) · **DOI de versão v0.8.0:** pendente de registro no Zenodo (registro de 2026-11-21; status a reconciliar) · [DOI da versão v0.7.0](https://doi.org/10.5281/zenodo.24045951) · [DOI de conceito](https://doi.org/10.5281/zenodo.23125082)
 
 **Site oficial:** [ayorinha.github.io/ayorai-opensearch](https://ayorinha.github.io/ayorai-opensearch/) · [Guia de auditoria de inteligência artificial](https://ayorinha.github.io/ayorai-opensearch/auditoria-de-inteligencia-artificial/) · [Como detectar alucinações de IA](https://ayorinha.github.io/ayorai-opensearch/alucinacao-de-ia/)
 
