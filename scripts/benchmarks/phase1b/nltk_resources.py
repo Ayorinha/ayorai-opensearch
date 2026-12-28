@@ -11,11 +11,19 @@ import argparse
 import hashlib
 import io
 import json
+import random
+import time
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError, URLError
 
 NLTK_PIN_PATH = Path("configs/benchmarks/nltk-punkt-tab-pin.json")
+FETCH_ATTEMPTS = 5
+FETCH_BASE_DELAY = 10.0
+FETCH_TIMEOUT = 120
+_JITTER = random.SystemRandom()
 
 
 def load_pin(path: Path = NLTK_PIN_PATH) -> dict[str, Any]:
@@ -26,6 +34,47 @@ def load_pin(path: Path = NLTK_PIN_PATH) -> dict[str, Any]:
     if pin["nltk_data_commit"] not in pin["source_url"]:
         raise ValueError("NLTK source URL is not pinned to the declared commit")
     return pin
+
+
+def _transient(error: BaseException) -> bool:
+    """Rate limits, server errors and network failures can pass; other HTTP errors cannot."""
+    if isinstance(error, HTTPError):
+        return error.code == 429 or error.code >= 500
+    return isinstance(error, (URLError, TimeoutError, ConnectionError))
+
+
+def _read_url(url: str) -> bytes:
+    from urllib.request import urlopen
+
+    with urlopen(url, timeout=FETCH_TIMEOUT) as response:  # nosec B310 - pinned https URL
+        payload: bytes = response.read()
+    return payload
+
+
+def fetch_archive(
+    url: str,
+    *,
+    attempts: int = FETCH_ATTEMPTS,
+    base_delay: float = FETCH_BASE_DELAY,
+    read: Callable[[str], bytes] = _read_url,
+    sleep: Callable[[float], None] = time.sleep,
+    jitter: Callable[[], float] = _JITTER.random,
+) -> bytes:
+    """Download the pinned archive, retrying transient failures with exponential backoff.
+
+    Retrying cannot change what is installed: ``install_from_zip_bytes`` still checks the
+    size and SHA-256 of the archive and of every extracted file, and fails closed.
+    """
+    if attempts < 1:
+        raise ValueError("attempts must be at least 1")
+    for attempt in range(attempts):
+        try:
+            return read(url)
+        except Exception as error:
+            if not _transient(error) or attempt == attempts - 1:
+                raise
+            sleep(base_delay * 2**attempt * (0.5 + jitter() / 2))
+    raise AssertionError("unreachable")
 
 
 def install_from_zip_bytes(payload: bytes, pin: dict[str, Any], data_dir: Path) -> None:
@@ -97,10 +146,7 @@ def main() -> None:
     parser.add_argument("--data-dir", required=True, type=Path)
     args = parser.parse_args()
     pin = load_pin(args.pin)
-    from urllib.request import urlopen
-
-    with urlopen(pin["source_url"], timeout=120) as response:  # nosec B310 - pinned https URL
-        payload = response.read()
+    payload = fetch_archive(pin["source_url"])
     install_from_zip_bytes(payload, pin, args.data_dir)
     print(json.dumps({"status": "punkt_tab_installed_and_verified", "files": len(pin["files"])}))
 

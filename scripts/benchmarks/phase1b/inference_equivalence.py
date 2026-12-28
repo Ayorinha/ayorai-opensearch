@@ -19,6 +19,8 @@ import hashlib
 import json
 import random
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +35,12 @@ DOCUMENTS = 30
 MODELS = ("mdeberta", "minicheck", "factcg")
 # Float32 noise bound for "same scores"; decisions at 0.5 must not change at all.
 MAX_ABS_DIFF = 1e-5
+# The CI matrix starts its jobs at once and anonymous Hub requests are rate limited
+# (HTTP 429); the Hub client's own retries give up in under a minute. Prefetching with
+# a longer, jittered backoff spreads the jobs out; scoring then reads the cache offline.
+PREFETCH_ATTEMPTS = 6
+PREFETCH_BASE_DELAY = 30.0
+_JITTER = random.SystemRandom()
 
 
 def records() -> list[tuple[str, dict[str, Any]]]:
@@ -56,6 +64,58 @@ def records() -> list[tuple[str, dict[str, Any]]]:
             rid = hashlib.sha256(f"{index}:{kind}".encode()).hexdigest()
             rows.append((rid, {"doc": doc, "claim": claim, "dataset": f"synthetic-{kind}"}))
     return rows
+
+
+def _permanent_hub_error(error: BaseException) -> bool:
+    """Missing or gated repositories and revisions do not get better by waiting."""
+    try:
+        from huggingface_hub.errors import (
+            GatedRepoError,
+            RepositoryNotFoundError,
+            RevisionNotFoundError,
+        )
+    except ImportError:  # pragma: no cover - every pinned environment has them
+        return False
+    return isinstance(error, (GatedRepoError, RepositoryNotFoundError, RevisionNotFoundError))
+
+
+def prefetch(
+    models: tuple[str, ...] = MODELS,
+    *,
+    attempts: int = PREFETCH_ATTEMPTS,
+    base_delay: float = PREFETCH_BASE_DELAY,
+    download: Callable[..., Any] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    jitter: Callable[[], float] = _JITTER.random,
+) -> None:
+    """Download the pinned revisions of ``models`` into the Hub cache.
+
+    Fetches the same full snapshots ``run_shard.run_inference`` loads, so scoring can
+    run with ``HF_HUB_OFFLINE=1``. Transient failures are retried after
+    ``base_delay * 2**attempt``, scaled by a random factor in [0.5, 1) so parallel jobs
+    do not retry in step; permanent ones (missing or gated repository or revision) and
+    the last failure are raised.
+    """
+    from scripts.benchmarks.phase1b.common import MODELS as SPECS
+
+    if download is None:
+        from huggingface_hub import snapshot_download as download
+    for model_id in models:
+        spec = SPECS[model_id]
+        for attempt in range(attempts):
+            try:
+                download(repo_id=spec["repo"], revision=spec["revision"])
+                break
+            except Exception as error:
+                if _permanent_hub_error(error) or attempt == attempts - 1:
+                    raise
+                delay = base_delay * 2**attempt * (0.5 + jitter() / 2)
+                print(
+                    f"prefetch {model_id}: {type(error).__name__}; retry in {delay:.0f}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                sleep(delay)
 
 
 def run(models: tuple[str, ...] = MODELS) -> dict[str, Any]:
@@ -134,7 +194,13 @@ def main() -> None:
     parser.add_argument("--compare", nargs=2, type=Path, metavar=("BASELINE", "CANDIDATE"))
     parser.add_argument("--model", choices=MODELS, action="append")
     parser.add_argument("--merge", nargs="+", type=Path, metavar="REPORT")
+    parser.add_argument(
+        "--prefetch", action="store_true", help="only download the pinned model revisions"
+    )
     args = parser.parse_args()
+    if args.prefetch:
+        prefetch(tuple(args.model) if args.model else MODELS)
+        return
     if args.merge:
         if not args.output:
             parser.error("--output is required with --merge")

@@ -6,12 +6,15 @@ import hashlib
 import io
 import json
 import zipfile
+from email.message import Message
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 
 import pytest
 
 from scripts.benchmarks.phase1b.nltk_resources import (
     NLTK_PIN_PATH,
+    fetch_archive,
     install_from_zip_bytes,
     load_pin,
     verify_files,
@@ -92,3 +95,54 @@ def test_dev_fetch_validation_fails_closed(tmp_path: Path) -> None:
     fake.write_bytes(b"synthetic")
     with pytest.raises(SystemExit):
         verify_file(fake, pin)
+
+
+def _http_error(code: int) -> HTTPError:
+    return HTTPError("https://example.invalid/a.zip", code, "synthetic", Message(), None)
+
+
+def _flaky(failures: list[BaseException], payload: bytes = b"zip"):
+    calls: list[str] = []
+
+    def read(url: str) -> bytes:
+        calls.append(url)
+        if failures:
+            raise failures.pop(0)
+        return payload
+
+    return read, calls
+
+
+@pytest.mark.parametrize(
+    "error", [_http_error(503), _http_error(429), URLError("reset"), TimeoutError()]
+)
+def test_fetch_retries_transient_failures_with_backoff(error: BaseException) -> None:
+    read, calls = _flaky([error, error])
+    delays: list[float] = []
+    payload = fetch_archive(
+        "u", attempts=5, base_delay=10.0, read=read, sleep=delays.append, jitter=lambda: 1.0
+    )
+    assert payload == b"zip"
+    assert len(calls) == 3
+    assert delays == [10.0, 20.0]
+
+
+def test_fetch_does_not_retry_permanent_http_errors() -> None:
+    read, calls = _flaky([_http_error(404)])
+    with pytest.raises(HTTPError):
+        fetch_archive("u", read=read, sleep=lambda _: None)
+    assert len(calls) == 1
+
+
+def test_fetch_raises_after_the_last_attempt() -> None:
+    read, calls = _flaky([_http_error(503)] * 3)
+    delays: list[float] = []
+    with pytest.raises(HTTPError):
+        fetch_archive("u", attempts=3, read=read, sleep=delays.append, jitter=lambda: 0.0)
+    assert len(calls) == 3
+    assert delays == [5.0, 10.0]
+
+
+def test_fetch_rejects_zero_attempts() -> None:
+    with pytest.raises(ValueError):
+        fetch_archive("u", attempts=0, read=lambda _: b"")

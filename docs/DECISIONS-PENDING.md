@@ -51,6 +51,8 @@ Este índice só localiza registros; o texto de cada decisão continua sendo a f
 | DEC-035 | Leitura C10 do FactCG rejeitada; C0 como baseline oficial (ADR-014) | Decidida (2026-12-04) | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-035--leitura-c10-do-factcg-rejeitada-c0-como-baseline-oficial-adr-014) |
 | DEC-039 | FactCG como componente opcional de stance (ADR-015) | Decidida (2026-12-18) | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-039--factcg-como-componente-opcional-de-stance-adr-015) |
 | DEC-040 | Respostas 422 sem o valor rejeitado (`input`) | Decidida (2026-12-22): opção B | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-040--respostas-422-sem-o-valor-rejeitado-input) |
+| DEC-041 | Lock protegido da Phase 1b fora das atualizações automáticas | Decidida (2026-12-25): opção A | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-041--lock-protegido-da-phase-1b-fora-das-atualizações-automáticas) |
+| DEC-042 | PyYAML 6.0.5 no lock protegido da Phase 1b (CVE-2026-142207) | Decidida (2026-12-26) | [DECISIONS-APPROVED.md](DECISIONS-APPROVED.md#dec-042--pyyaml-605-no-lock-protegido-da-phase-1b-cve-2026-142207) |
 
 ## Decisões aprovadas
 

@@ -112,3 +112,60 @@ def test_the_equivalence_gate_also_runs_one_package_at_a_time() -> None:
     )
     assert "environment: [historical, current, torch-only, transformers-only]" in workflow
     assert "--compare /tmp/scores-historical.json /tmp/scores-current.json" in workflow
+
+
+class _RateLimited(Exception):
+    pass
+
+
+def test_prefetch_retries_transient_errors_with_growing_jittered_delays() -> None:
+    calls: list[dict[str, str]] = []
+    delays: list[float] = []
+
+    def download(**kwargs: str) -> str:
+        calls.append(kwargs)
+        if len(calls) < 3:
+            raise _RateLimited("429")
+        return "/cache"
+
+    ie.prefetch(("factcg",), download=download, sleep=delays.append, jitter=lambda: 0.0)
+    from scripts.benchmarks.phase1b.common import MODELS as SPECS
+
+    expected = {"repo_id": SPECS["factcg"]["repo"], "revision": SPECS["factcg"]["revision"]}
+    assert calls == [expected] * 3
+    assert delays == [ie.PREFETCH_BASE_DELAY * 0.5, ie.PREFETCH_BASE_DELAY]
+
+
+def test_prefetch_raises_after_the_last_attempt() -> None:
+    delays: list[float] = []
+
+    def download(**_: str) -> str:
+        raise _RateLimited("429")
+
+    with pytest.raises(_RateLimited):
+        ie.prefetch(("mdeberta",), attempts=3, download=download, sleep=delays.append)
+    assert len(delays) == 2
+    assert all(
+        ie.PREFETCH_BASE_DELAY * 2**i * 0.5 <= d < ie.PREFETCH_BASE_DELAY * 2**i
+        for i, d in enumerate(delays)
+    )
+
+
+def test_prefetch_does_not_retry_a_missing_revision() -> None:
+    errors = pytest.importorskip("huggingface_hub.errors")
+    delays: list[float] = []
+
+    def download(**_: str) -> str:
+        # The constructor's signature differs between hub versions; the type is what counts.
+        raise errors.RevisionNotFoundError.__new__(errors.RevisionNotFoundError)
+
+    with pytest.raises(errors.RevisionNotFoundError):
+        ie.prefetch(("minicheck",), download=download, sleep=delays.append)
+    assert delays == []
+
+
+def test_workflow_scores_offline_after_prefetching() -> None:
+    text = (ROOT / ".github/workflows/phase1b-inference-equivalence.yml").read_text()
+    assert text.count("inference_equivalence.py --prefetch") == 2
+    assert text.count('HF_HUB_OFFLINE: "1"') == 2
+    assert text.index('--prefetch --model "$MODEL"') < text.index("name: Score synthetic pairs")

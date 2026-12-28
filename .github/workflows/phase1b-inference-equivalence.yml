@@ -111,10 +111,18 @@ jobs:
           /tmp/env/bin/python -m pip check
       - name: Fetch the pinned punkt_tab data (SHA-256 verified)
         run: /tmp/env/bin/python -I scripts/benchmarks/phase1b/nltk_resources.py --data-dir "$PHASE1B_NLTK_DATA"
+      # The matrix starts all jobs at once; anonymous Hub requests are rate limited (HTTP
+      # 429). Prefetch the pinned revision with a jittered backoff, then score offline.
+      - name: Prefetch the pinned model revision (retries HTTP 429)
+        env:
+          MODEL: ${{ matrix.model }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: /tmp/env/bin/python -I scripts/benchmarks/phase1b/inference_equivalence.py --prefetch --model "$MODEL"
       - name: Score synthetic pairs
         env:
           MODEL: ${{ matrix.model }}
           ENVIRONMENT: ${{ matrix.environment }}
+          HF_HUB_OFFLINE: "1"
         run: |
           /tmp/env/bin/python -I scripts/benchmarks/phase1b/inference_equivalence.py \
             --model "$MODEL" --output "/tmp/scores-${ENVIRONMENT}-${MODEL}.json"
@@ -151,7 +159,13 @@ jobs:
           /tmp/env/bin/python -m pip check
       - name: Fetch the pinned punkt_tab data (SHA-256 verified)
         run: /tmp/env/bin/python -I scripts/benchmarks/phase1b/nltk_resources.py --data-dir "$PHASE1B_NLTK_DATA"
+      - name: Prefetch the pinned FactCG revision (retries HTTP 429)
+        env:
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: /tmp/env/bin/python -I scripts/benchmarks/phase1b/inference_equivalence.py --prefetch --model factcg
       - name: FactCG v2 control reproduces the official scores on synthetic text
+        env:
+          HF_HUB_OFFLINE: "1"
         run: /tmp/env/bin/python -I scripts/benchmarks/phase1b/factcg_v2_smoke.py
 
   compare:
