@@ -153,7 +153,10 @@ condições declaradas:
 - **F é superior a R** pela regra pré-registrada: +7,87 pp (IC95 +6,70 a +9,03).
 - A queda de especificidade (6,62 pp) ficou abaixo do limite de alerta de 10 pp.
 - O caminho servido perde **9,39 pp** (IC95 8,00 a 10,77) em relação ao modelo isolado. A
-  decomposição dessa perda ainda não foi medida.
+  decomposição pré-registrada dessa perda foi executada em 2026-12-28 (run `51005382209`),
+  mas o controle de implementação não passou (AggreFact-XSum, 0,514% de discordância
+  contra o limite de 0,5%) e, conforme o pré-registro, nenhuma decomposição foi publicada
+  ([resultado](docs/benchmarks/RESULTADO-SERVED-PATH-DECOMPOSITION-DEVA.md)).
 
 Relatório completo: [RESULTADO-SERVED-PATH-FACTCG-DEVA.md](docs/benchmarks/RESULTADO-SERVED-PATH-FACTCG-DEVA.md).
 

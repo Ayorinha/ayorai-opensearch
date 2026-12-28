@@ -4,6 +4,10 @@ All notable changes to AYORAI ATTRACTOR are documented here.
 
 ## [Unreleased]
 
+### Benchmark
+
+- Decomposição pré-registrada da perda do caminho servido no DEV-A (run `51005382209`, 2026-12-28): o controle de implementação A4 = C0 não passou (AggreFact-XSum, 0,514% contra o limite de 0,5%). Conforme o pré-registro, nenhuma decomposição foi calculada para publicação e o estudo não será repetido sem novo pré-registro. As discordâncias de XSum ocorreram todas em casos em que a guarda de instrução atuou. Resultado descritivo em DEV; não integra a evidência da v0.9.0. Registro: `docs/benchmarks/RESULTADO-SERVED-PATH-DECOMPOSITION-DEVA.md`.
+
 ### Manutenção
 
 - O Dependabot não propõe mais atualizações do torch do índice CPU, que recebia hashes de wheels do PyPI e quebrava a instalação (#739, #730 fechada), nem do lock protegido da Phase 1b, que mantém o `huggingface-hub` 0.34.4 e muda só com autorização do mantenedor (DEC-041, #731 fechada).
