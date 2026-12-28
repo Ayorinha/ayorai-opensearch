@@ -85,7 +85,7 @@ O campo `max_agents` mantém coerção legada para strings numéricas, floats in
 - Autenticação por chave não substitui HTTPS em redes não confiáveis, controles de rede, autorização por escopo, limitação de taxa, rotação operacional de segredos ou gestão de incidentes.
 - `/v1/opensearch` e `/v1/audit` não devem ser apresentados como endpoints de veredito factual.
 - A existência de OpenAPI, autenticação, rastros e testes não constitui certificação, validação institucional ou garantia de prontidão para produção.
-- `info.version` do OpenAPI (`0.1.0`) é a versão do documento de contrato HTTP e não acompanha a versão do pacote (`0.8.0` em `pyproject.toml`). As mudanças de contrato são registradas no [CHANGELOG-API](../api/CHANGELOG-API.md).
+- `info.version` do OpenAPI (`0.1.0`) é a versão do documento de contrato HTTP e não acompanha a versão do pacote (definida em `pyproject.toml`). As mudanças de contrato são registradas no [CHANGELOG-API](../api/CHANGELOG-API.md).
 - O contrato congelado `r1-a` deve permanecer compatível; qualquer mudança precisa ser acompanhada por testes de contrato e decisão de versão apropriada.
 
 ## Evidências

@@ -4,19 +4,6 @@ All notable changes to AYORAI ATTRACTOR are documented here.
 
 ## [Unreleased]
 
-### Benchmark
-
-- Decomposição pré-registrada da perda do caminho servido no DEV-A (run `51005382209`, 2026-12-28): o controle de implementação A4 = C0 não passou (AggreFact-XSum, 0,514% contra o limite de 0,5%). Conforme o pré-registro, nenhuma decomposição foi calculada para publicação e o estudo não será repetido sem novo pré-registro. As discordâncias de XSum ocorreram todas em casos em que a guarda de instrução atuou. Resultado descritivo em DEV; não integra a evidência da v0.9.0. Registro: `docs/benchmarks/RESULTADO-SERVED-PATH-DECOMPOSITION-DEVA.md`.
-
-### Manutenção
-
-- O Dependabot não propõe mais atualizações do torch do índice CPU, que recebia hashes de wheels do PyPI e quebrava a instalação (#739, #730 fechada), nem do lock protegido da Phase 1b, que mantém o `huggingface-hub` 0.34.4 e muda só com autorização do mantenedor (DEC-041, #731 fechada).
-
-### Segurança
-
-- A imagem Docker da API passa a usar o PyYAML 6.0.5, que corrige a CVE-2026-142207 (consumo de CPU ao construir inteiros sexagesimais sem limite). O `docker/requirements.lock` fixava a 6.0.3, que está na faixa afetada (até 6.0.4).
-- O lock protegido da Phase 1b (`requirements-phase1b-protected.txt`) também passa para o PyYAML 6.0.5, com autorização do mantenedor (DEC-042). Os demais pins não mudam.
-
 ## [0.9.0] — 2026-12-24
 
 Versão de produto, de segurança e de operação. Traz uma única avaliação confirmatória no TEST do LLM-AggreFact, com resultado negativo para a leitura C10 do FactCG (ver "Benchmark LLM-AggreFact"); nenhum resultado RGC, e o protocolo RGC permanece não congelado.
@@ -132,6 +119,10 @@ Versão de produto, de segurança e de operação. Traz uma única avaliação c
 - Varredura da imagem com Grype e proveniência SLSA assinada das distribuições (#568).
 - Dependabot sem os pins históricos do benchmark e sem novas linhas de Python na imagem (#567); `actions/download-artifact` 8.0.2 (#520); ruff 0.17.5 (#569).
 - Documentação da integridade da auditoria e dos controles de admissão (#574) e guia de limite de requisições compartilhado entre réplicas (`docs/security/EDGE-RATE-LIMIT.md`).
+- A imagem Docker da API passa a usar o PyYAML 6.0.5, que corrige a CVE-2026-142207 (consumo de CPU ao construir inteiros sexagesimais sem limite). O `docker/requirements.lock` fixava a 6.0.3, que está na faixa afetada (até 6.0.4).
+- O lock protegido da Phase 1b (`requirements-phase1b-protected.txt`) também passa para o PyYAML 6.0.5, com autorização do mantenedor (DEC-042). Os demais pins não mudam.
+- PyYAML 6.0.5 também no lock de inferência da Phase 1b (#743) e `idna` 3.22 (#742), com escores equivalentes aos do ambiente histórico. Um teste impede que a imagem da API, o lock de inferência e o lock protegido voltem a fixar uma versão afetada pela CVE-2026-142207 (#748).
+- `httpx2` 2.18.1 com `httpcore2` 2.18.1 no lock de inferência e na imagem FactCG (#740). A equivalência deu 9 comparações, diferença máxima de 3,4e-6 e nenhuma troca de rótulo.
 
 ### Benchmark LLM-AggreFact (FactCG)
 - Pré-registro da decomposição da perda do caminho servido no DEV-A, aprovado pelo mantenedor em 2026-12-21 (`docs/benchmarks/PREREG-SERVED-PATH-DECOMPOSITION-DEVA.md`): quatro braços que mudam a leitura do documento, a precedência das regras e a guarda numérica, um de cada vez, com um controle que deve reproduzir o C0. Descritivo, sem regra de adoção. Nada foi implementado nem executado.
@@ -142,6 +133,7 @@ Versão de produto, de segurança e de operação. Traz uma única avaliação c
 - Avaliação única no TEST oficial (run 47268204947, `phase1b-test-factcg-c10.yml`, pré-registro `docs/benchmarks/PREREG-FACTCG-C10-TEST.md`, 29.320 linhas). A C10 **não foi confirmada**: com limiar por dataset, C0 76,82 e C10 76,55 (−0,26; IC95 −0,97 a +0,43), e o AggreFact-CNN caiu 3,9 pontos; com limiar fixo 0,5, C0 75,62 e C10 75,08. O C0 com limiar 0,5 reproduz a linha publicada do FactCG no ranking em todos os 11 datasets (diferença máxima de 0,08 ponto). Saem só agregados; nenhum texto, rótulo ou escore por caso é publicado.
 - ADR-014 (`docs/adr/ADR-014-factcg-c10-reading.md`): a C10 é rejeitada e o C0 continua como baseline oficial. Código, workflows, artefatos e hashes das execuções foram preservados.
 - Etapa 1 (treino de um modelo de 0,4B): pré-registro do T0 em proposta e verificação de licenças dos dados de treino (PR #681, em rascunho: `docs/benchmarks/PREREG-ETAPA1-T0.md` e `docs/benchmarks/ETAPA1-LICENCAS-DADOS.md`). Nenhum dado baixado, nenhuma GPU contratada, nenhum treino executado.
+- Decomposição pré-registrada da perda do caminho servido no DEV-A (run `51005382209`, 2026-12-28): o controle de implementação A4 = C0 não passou (AggreFact-XSum, 0,514% contra o limite de 0,5%). Conforme o pré-registro, nenhuma decomposição foi calculada para publicação e o estudo não será repetido sem novo pré-registro. As discordâncias de XSum ocorreram todas em casos em que a guarda de instrução atuou. Resultado descritivo em DEV; não integra a evidência da v0.9.0. Registro: `docs/benchmarks/RESULTADO-SERVED-PATH-DECOMPOSITION-DEVA.md`.
 
 ### RGC e avaliação (sem resultado)
 - Phase 1b DEV (P3/A1, DEC-034, opção A): a primeira execução protegida minimal encontrou no DEV fixado 46 identidades repetidas (50 linhas extras), 5 delas com rótulos divergentes, e parou antes de cifrar ou inferir. Agora cópias com o mesmo rótulo contam uma vez, e identidades com rótulos divergentes são excluídas: o pipeline nunca escolhe um rótulo gold. A mesma regra vale para o manifesto, a preparação dos artefatos e o mapa de documentos. O manifesto passa a `phase1b-dev-manifest-v3` e registra só as contagens da resolução. Manifestos v2 não são reaproveitáveis.
@@ -165,6 +157,7 @@ Versão de produto, de segurança e de operação. Traz uma única avaliação c
 - Auditoria pós-encerramento de 2026-11-21 (`docs/audit/POST-CLOSURE-AUDIT-2026-11-21.md`): revisão pós-merge das #599 a #603, inventário das 92 branches por conteúdo, IDs DEC-025 e DEC-026 reservados como propostas não decididas, ADR-010 no índice de ADRs, remissão normativa no guia de anotação e matriz de prontidão para POC e produção no `ROADMAP.md`.
 - ADR-011 (família de regras do Judge por rota), ADR-001 aceito, decisões DEC-001, DEC-003, DEC-004 e DEC-006 registradas, índice das aprovações em `DECISIONS-APPROVED.md`, roteiro de longo prazo (`docs/ROADMAP.md`) e política dos pins históricos (`docs/security/HISTORICAL-PINS.md`, com teste de isolamento).
 - `/v1/check`, `/v1/fields`, dono dos rastros, backup e novas variáveis documentados (#566); status de engenharia atualizado (#572, #578).
+- Reconciliação de fechamento da v0.9.0: o DOI de versão da v0.8.0 (`10.5281/zenodo.24196688`, publicado pelo Zenodo em 2026-11-13) substitui a anotação "pendente" no README, no `CITATION.cff` e na documentação. O README passa a declarar a versão 0.9.0. As notas da versão registram que o commit da versão é o merge desta reconciliação, e não o `96e4da79`.
 
 ### Manutenção
 - Implantação: `scripts/deploy_rehearsal.sh` e o workflow `deploy-rehearsal.yml` sobem a pilha de produção de `deploy/` a cada mudança na implantação, na imagem ou em `src/`, e conferem por HTTPS (CA local do Caddy) as verificações de `deploy/README.md` §3. Também gravam um rastro, fazem backup, apagam o volume de dados e restauram, exigindo o rastro de volta e `verify_all()` sem inválidos (#736). Antes de subir, o ensaio confere se as portas 80/443 estão livres (#737).
@@ -174,6 +167,10 @@ Versão de produto, de segurança e de operação. Traz uma única avaliação c
 - Testes de recuperação: processo morto (SIGKILL) durante a escrita no log de verificação e na fila de jobs (#651).
 - Diagnóstico: uma falha ao gravar o log de verificação do `/v1/verify` só incrementava a métrica; agora também gera um log `ERROR` com o modo e o tipo da exceção. Uma falha do handler no `JobExecutor` era descartada sem registro; agora gera um log `WARNING` com o job, a tentativa e o tipo da exceção. A mensagem da exceção não é registrada, porque pode conter dados da requisição ou do payload. O comportamento da API e dos jobs não mudou.
 - `Makefile`: as ferramentas rodam com `python -m`, para que uma instalação fora do ambiente do projeto (pipx, `~/.local/bin`) não substitua a do projeto. `make typecheck-eval` usa `--explicit-package-bases`, como a CI; antes falhava localmente. `format` entrou no `.PHONY`.
+- O Dependabot não propõe mais atualizações do torch do índice CPU, que recebia hashes de wheels do PyPI e quebrava a instalação (#739, #730 fechada), nem do lock protegido da Phase 1b, que mantém o `huggingface-hub` 0.34.4 e muda só com autorização do mantenedor (DEC-041, #731 fechada).
+- Download do `punkt_tab` nos jobs da Phase 1b com novas tentativas e espera exponencial para falhas temporárias (HTTP 429 e 5xx, erros de conexão e tempo esgotado) (#745), com testes de erros de conexão (#747).
+- `ruff` 0.17.8 (#741).
+- Observabilidade: o node-exporter lê `/proc` e `/sys` do host, em modo somente leitura (#732).
 
 ### Limites
 - Nenhum resultado de RGC existe ou foi produzido. Nenhum benchmark em português validado; nenhuma certificação.

@@ -39,6 +39,13 @@ Os registros no Zenodo (CERN) são depósitos com data e conteúdo arquivados po
 
 **Autoria no histórico:** em 2026-10-13, dos 823 commits da branch `main`, 813 têm como autor Anderson Leon Ayora; 3 são atualizações automáticas de dependências (Dependabot); 7 foram registrados com atribuição de ferramenta de IA (ver seção 4).
 
+### Aditivo documental — 2026-12-28
+
+Este aditivo não reescreve a tabela nem o aditivo de 2026-11-21, que registram o que se sabia naquela data.
+
+- **DOI da v0.8.0:** o Zenodo publicou o registro da v0.8.0 em 2026-11-13, com o DOI de versão `10.5281/zenodo.24196688` e vínculo com `tree/v0.8.0`. A anotação de 2026-11-21 que o dava como pendente veio de uma consulta incompleta. A conferência foi feita na API do Zenodo (`/api/records/24196688`), em 2026-12-28.
+- **v0.9.0:** versão datada de 2026-12-24, com tag a ser criada no commit de merge da PR de fechamento. A tag, a GitHub Release e o DOI de versão serão acrescentados a este registro depois de publicados.
+
 ## 3. Licença, marca e autoria
 
 - **Código e documentação:** licenciados sob a Apache License 2.0 (arquivo `LICENSE`). A licença concede permissões de uso, mas **não transfere a titularidade**: o autor continua titular dos direitos e pode licenciar versões futuras em outros termos (ver `docs/legal/LICENSING-OPTIONS.md`). As versões já publicadas permanecem disponíveis sob Apache-2.0.
