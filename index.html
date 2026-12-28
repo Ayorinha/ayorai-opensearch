@@ -45,7 +45,7 @@
       "programmingLanguage": "Python",
       "runtimePlatform": "Python 3.11, 3.12, 3.13",
       "softwareVersion": "0.8.0",
-      "dateModified": "2026-11-13",
+      "dateModified": "2026-12-07",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
       "identifier": "https://doi.org/10.5281/zenodo.23125082",
       "keywords": "auditoria de inteligência artificial, auditoria de IA, verificação de respostas de IA, IA confiável, verificação de afirmações, evidências, LLM, RAG, open source",
@@ -214,6 +214,7 @@
         </ul>
         <p>Os experimentos DEV incluem Emenda 2 do Learn then Test e reagregação exploratória pós-hoc, cache DEV cifrado e ensemble E3 em DEV-A. Não são resultados confirmatórios, não demonstram desempenho em produção e não devem ser tratados como ranking ou certificação.</p>
         <p><strong>Resultado histórico (v0.7.0, DEV, LLM-AggreFact em inglês):</strong> na Calibration V2, o FactCG foi selecionado na partição DEV-A com balanced accuracy cross-fitted de <strong>74,68%</strong> (AUROC 0,8650 · AUPRC 0,9454 · Brier 0,1168 · ECE 0,0054). O resultado oficial da v0.7.0 permanece 0/11 coortes pela regra LTT originalmente registrada; a reagregação pós-hoc da Emenda 2 é exploratória e não substitui esse resultado. Detalhes no <a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/reports/benchmarks/2026-11-07-dev-calibration-v2/README.md">relatório Calibration V2</a> e na <a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/reports/benchmarks/2026-11-08-phase1b-amendment-2-exploratory/README.md">reagregação exploratória</a>.</p>
+        <p><strong>Avaliação única no TEST oficial do LLM-AggreFact (4 dez. 2026):</strong> pré-registrada e executada uma vez, sobre as 29.320 linhas do TEST. Com o limiar 0,5 usado no ranking, o pipeline do AYORAI mediu o FactCG em <strong>75,62%</strong> de acurácia balanceada, o mesmo valor publicado (75,6), com diferença máxima de 0,08 ponto por dataset. A variante C10 (janelas de 1.000 palavras) ficou em 75,08% e foi rejeitada (<a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/docs/adr/ADR-014-factcg-c10-reading.md">ADR-014</a>); o C0, protocolo oficial do FactCG, continua como baseline. O FactCG é um modelo de terceiros: estes números não são uma entrada do AYORAI no ranking e nada foi submetido aos seus mantenedores. Detalhes no <a href="https://github.com/Ayorinha/ayorai-opensearch#avaliação-única-no-test-oficial-do-llm-aggrefact--factcg-4-dez-2026">README</a>.</p>
       </div>
       <div class="limits">
         <strong style="color:var(--mid)">Limites declarados</strong>

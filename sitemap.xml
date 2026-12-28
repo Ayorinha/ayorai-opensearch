@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://ayorinha.github.io/ayorai-opensearch/</loc>
-    <lastmod>2026-11-21</lastmod>
+    <lastmod>2026-12-07</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
@@ -62,7 +62,7 @@
   </url>
   <url>
     <loc>https://ayorinha.github.io/ayorai-opensearch/verificacao-de-afirmacoes-ia/</loc>
-    <lastmod>2026-11-21</lastmod>
+    <lastmod>2026-12-07</lastmod>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="pt-BR" href="https://ayorinha.github.io/ayorai-opensearch/verificacao-de-afirmacoes-ia/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://ayorinha.github.io/ayorai-opensearch/en/claim-verification/"/>
@@ -71,7 +71,7 @@
   </url>
   <url>
     <loc>https://ayorinha.github.io/ayorai-opensearch/en/claim-verification/</loc>
-    <lastmod>2026-11-21</lastmod>
+    <lastmod>2026-12-07</lastmod>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="pt-BR" href="https://ayorinha.github.io/ayorai-opensearch/verificacao-de-afirmacoes-ia/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://ayorinha.github.io/ayorai-opensearch/en/claim-verification/"/>
@@ -80,7 +80,7 @@
   </url>
   <url>
     <loc>https://ayorinha.github.io/ayorai-opensearch/es/verificacion-de-afirmaciones-ia/</loc>
-    <lastmod>2026-11-21</lastmod>
+    <lastmod>2026-12-07</lastmod>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="pt-BR" href="https://ayorinha.github.io/ayorai-opensearch/verificacao-de-afirmacoes-ia/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://ayorinha.github.io/ayorai-opensearch/en/claim-verification/"/>
