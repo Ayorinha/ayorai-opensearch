@@ -15,7 +15,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-blue)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23125082.svg)](https://doi.org/10.5281/zenodo.23125082)
 
-**Versão atual:** `0.8.0` · [Release v0.8.0](https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.8.0) · **DOI de versão v0.8.0:** pendente de registro no Zenodo (2026-11-21) · [DOI da versão v0.7.0](https://doi.org/10.5281/zenodo.24045951) · [DOI de conceito](https://doi.org/10.5281/zenodo.23125082)
+**Versão atual:** `0.9.0` (24 dez. 2026) · [Release v0.9.0](https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.9.0) · **DOI de versão v0.9.0:** registrado pelo Zenodo após a publicação da Release · [DOI da versão v0.8.0](https://doi.org/10.5281/zenodo.24196688) · [DOI de conceito](https://doi.org/10.5281/zenodo.23125082)
 
 **Site oficial:** [ayorinha.github.io/ayorai-opensearch](https://ayorinha.github.io/ayorai-opensearch/) · [Guia de auditoria de inteligência artificial](https://ayorinha.github.io/ayorai-opensearch/auditoria-de-inteligencia-artificial/) · [Como detectar alucinações de IA](https://ayorinha.github.io/ayorai-opensearch/alucinacao-de-ia/)
 
@@ -73,7 +73,24 @@ O ATTRACTOR busca tornar a verificação de respostas de IA mais **inspecionáve
 
 Esses princípios podem apoiar pesquisas e projetos que necessitam avaliar respostas geradas por IA. A adequação a um uso real depende de validação no domínio, qualidade das fontes, configuração, controles operacionais e revisão humana.
 
-## Novidades da v0.8.0 — 13 nov. 2026
+## Novidades da v0.9.0 — 24 dez. 2026
+
+A v0.9.0 é uma versão de produto, de segurança e de operação. **Não afirma acurácia do produto.** As notas completas estão em [docs/release/v0.9.0.md](docs/release/v0.9.0.md).
+
+- **Verificação:** a nova rota `POST /v2/audit` faz busca e adjudicação de ponta a ponta. O `/v1/check` passa a adjudicar todos os documentos relevantes, não conta cópias como fontes independentes e não deixa texto do cliente chegar a `verified`. O detector de stance por regras foi da v9 à v20.
+- **FactCG opcional (ADR-015):** `ATTRACTOR_STANCE_BACKEND=factcg`, desligado por padrão. O padrão continua `rules`.
+- **Segurança e operação:**
+  - chaves de API com escopos, tenant, trilha de auditoria verificável e respostas 422 sem o valor rejeitado (mudança incompatível; ver as notas);
+  - `GET /ready` e `GET /metrics`;
+  - implantação em servidor próprio (`deploy/`);
+  - dependências corrigidas: transformers 5.25.1, PyYAML 6.0.5 (CVE-2026-142207) e `idna` 3.22.
+- **Avaliação:**
+  - avaliação única no TEST do LLM-AggreFact para o FactCG isolado (75,62 de BA macro);
+  - medição descritiva do caminho servido no DEV-A;
+  - a decomposição da perda do caminho servido não passou no controle de implementação, e nenhuma decomposição foi publicada.
+- **Limites:** o protocolo RGC continua **[PROPOSTO]**. Não houve implantação real nem revisão humana independente, e não há certificação.
+
+## Versão anterior: v0.8.0 — 13 nov. 2026
 
 A v0.8.0 é uma versão de produto e de segurança da cadeia de dependências. **Não apresenta novo resultado confirmatório de acurácia**; os experimentos de benchmark desta versão são exploratórios em DEV, e o split TEST não foi utilizado.
 

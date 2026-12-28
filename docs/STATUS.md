@@ -1,10 +1,42 @@
 # AYORAI ATTRACTOR — Engineering Status
 
-Updated: 2026-12-22 — `main` @ `3c656f8156ddaf9f67a51ac30f1e0be604361d2a` (merge PR #719; see the first update below). Previous update: 2026-12-20. Previous header: 2026-11-21 — `main` @ `a91da0fb6d451b20433f0952516ec6d5e733bc39` (merge PR #621). Post-closure audit: [audit/POST-CLOSURE-AUDIT-2026-11-21.md](audit/POST-CLOSURE-AUDIT-2026-11-21.md). Next-release preparation: [engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md).
+Updated: 2026-12-28 — fechamento da v0.9.0 (see the first update below). Previous update: 2026-12-22 — `main` @ `3c656f8156ddaf9f67a51ac30f1e0be604361d2a` (merge PR #719); before it, 2026-12-20. Previous header: 2026-11-21 — `main` @ `a91da0fb6d451b20433f0952516ec6d5e733bc39` (merge PR #621). Post-closure audit: [audit/POST-CLOSURE-AUDIT-2026-11-21.md](audit/POST-CLOSURE-AUDIT-2026-11-21.md). Next-release preparation: [engineering/RELEASE-PREP-NEXT.md](engineering/RELEASE-PREP-NEXT.md).
 
 This file is the single source of current project status. Historical documents describe the SHA they audited and must not be treated as a live status dashboard.
 
 Historical snapshots and the previous execution-cycle merge table are preserved in [docs/history/STATUS-SNAPSHOTS.md](history/STATUS-SNAPSHOTS.md).
+
+## Atualização — 2026-12-28 (fechamento da v0.9.0)
+
+- **Decisões do mantenedor (2026-12-28):**
+  - a v0.9.0 não é tagueada em `96e4da79` (#738). O commit da versão passa a ser o merge da PR de fechamento;
+  - a data da versão continua 2026-12-24;
+  - a decomposição (run `51005382209`) não condiciona a publicação, e o seu resultado não integra a evidência científica da v0.9.0.
+- **Motivo:** em `96e4da79`, o README que entra no wheel e no sdist dizia "Versão atual: 0.8.0", a imagem Docker fixava o PyYAML 6.0.3 (CVE-2026-142207) e as notas mandavam ao `[Unreleased]`, que estava vazio.
+- **Integradas depois de `96e4da79`**, cada uma com CI verde no HEAD final e autorização escrita do mantenedor para aquela PR:
+
+  | PR | Commit na `main` | Conteúdo |
+  |---|---|---|
+  | #739 | `776d211b` | Dependabot sem o lock do torch CPU |
+  | #744 | `fa6fa486` | DEC-041: lock protegido da Phase 1b fora do Dependabot |
+  | #741 | `003bcd5b` | ruff 0.17.8 |
+  | #745 | `c54cd2ad` | Download do `punkt_tab` com novas tentativas |
+  | #740 | `63dd1c4e` | `httpx2` e `httpcore2` 2.18.1 |
+  | #742 | `cf9c44ca` | `idna` 3.22 |
+  | #743 | `9cb452a4` | PyYAML 6.0.5 no lock de inferência |
+  | #746 | `7299d16e` | PyYAML 6.0.5 na imagem da API |
+  | #748 | `0ca05be4` | DEC-042: PyYAML 6.0.5 no lock protegido |
+  | #732 | `2faa988d` | node-exporter com `/proc` e `/sys` do host |
+  | #747 | `ed0a7966` | Testes de erros de conexão no download do NLTK |
+  | #750 | — | Registro do resultado da decomposição |
+
+- **DOI da v0.8.0 (correção):** `10.5281/zenodo.24196688`, publicado pelo Zenodo em 2026-11-13. A anotação "pendente" de 2026-11-21 veio de uma consulta incompleta. O `CITATION.cff` e a documentação foram corrigidos.
+- **Distribuições:** a reconstrução fora do CI conferiu os SHA-256 em `96e4da79`. Ela precisa ser repetida no commit da versão.
+- **Pendências do mantenedor:**
+  - revisão humana das PRs integradas sem revisão independente;
+  - tag assinada no commit da versão, GitHub Release com o sdist, o wheel e o `SHA256SUMS.txt`, e verificação das atestações;
+  - DOI da v0.9.0 no `CITATION.cff`, no README e neste arquivo;
+  - implantação real.
 
 ## Atualização — 2026-12-28 (decomposição: controle de implementação não passou)
 
@@ -270,7 +302,7 @@ Registros detalhados: [verificação de continuidade de 2026-10-24](audit/RGC-ME
 | **HISTÓRICO** | `main` após a PR #402 — `6fcdb7d5e5ad1df19aa1d531fec07805b0c5545a` | A preparação global v0.6.0 foi mesclada em 2026-10-23. Naquele registro, a tag/release ainda não havia sido confirmada; a publicação posterior está registrada no estado atual acima. |
 | **VIGENTE** | Autenticação da API | `api_key` é o modo padrão; a aplicação falha fechada quando falta material obrigatório. Consulte `docs/api/CHANGELOG-API.md` para migração. |
 | **HISTÓRICO** | Release global `0.5.0` | Versão publicada anterior. DOI específico da versão: [`10.5281/zenodo.23344005`](https://doi.org/10.5281/zenodo.23344005). |
-| **VIGENTE** | DOI no `CITATION.cff` | O campo `doi` mantém o DOI de conceito `10.5281/zenodo.23125082`; `identifiers` ainda registra o DOI específico da v0.7.0 `10.5281/zenodo.24045951` até o DOI da v0.8.0 ser emitido. A versão é `0.8.0` e a data oficial é `2026-11-13`. |
+| **VIGENTE** | DOI no `CITATION.cff` | O campo `doi` mantém o DOI de conceito `10.5281/zenodo.23125082`; `identifiers` registra os DOIs de versão confirmados: v0.8.0 `10.5281/zenodo.24196688` e v0.7.0 `10.5281/zenodo.24045951`. A versão é `0.9.0` e a data oficial é `2026-12-24`. O DOI da v0.9.0 é acrescentado depois de registrado pelo Zenodo. |
 | **HISTÓRICO** | Release global `0.6.0` | Versão publicada anterior. DOI específico da versão: [`10.5281/zenodo.23607357`](https://doi.org/10.5281/zenodo.23607357). |
 
 **Registro de decisão de DOI — resolvido em 2026-10-25:** o campo `doi` permanece no DOI de conceito e `identifiers` contém o DOI específico da versão v0.6.0. Os dois identificadores têm funções distintas.
@@ -325,7 +357,7 @@ The frozen contract remains HTTP 422 with error type `missing` and location `["b
 
 ## Release and system boundaries
 
-- A release publicada mais recente é **v0.8.0** ([GitHub Release](https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.8.0)); o DOI de versão da v0.8.0 ainda não foi registrado. A versão anterior, v0.7.0, tem o DOI [10.5281/zenodo.24045951](https://doi.org/10.5281/zenodo.24045951); o DOI de todas as versões é [10.5281/zenodo.23125082](https://doi.org/10.5281/zenodo.23125082).
+- A release publicada mais recente é **v0.8.0** ([GitHub Release](https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.8.0)), com DOI de versão [10.5281/zenodo.24196688](https://doi.org/10.5281/zenodo.24196688). A v0.9.0 (2026-12-24) será tagueada no commit de merge da PR de fechamento. A versão anterior, v0.7.0, tem o DOI [10.5281/zenodo.24045951](https://doi.org/10.5281/zenodo.24045951); o DOI de todas as versões é [10.5281/zenodo.23125082](https://doi.org/10.5281/zenodo.23125082).
 - As notas da v0.6.0 estão em `docs/release/v0.6.0.md`; publicação confirmada. Nenhuma tag ou release foi criada ou alterada por esta atualização documental.
 - The RGC protocol remains `[PROPOSTO]`; approved decision options define rules but do not freeze the protocol or authorize a benchmark run.
 - No claims of certification, institutional validation, independent review or production readiness are supported by the current evidence.
