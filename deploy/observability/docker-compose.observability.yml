@@ -82,8 +82,15 @@ services:
     image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
     command:
       - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
     pid: host
     volumes:
+      # Read host pseudo-filesystems explicitly: pid: host does not change the
+      # container mount namespace, so the exporter's default /proc and /sys may
+      # otherwise refer to the container rather than the host.
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
       # Without "rslave" so it also starts where / is not a shared mount; filesystems
       # mounted after start appear only after the exporter restarts.
       - /:/host:ro
