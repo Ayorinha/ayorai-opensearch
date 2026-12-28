@@ -6,6 +6,15 @@ This file is the single source of current project status. Historical documents d
 
 Historical snapshots and the previous execution-cycle merge table are preserved in [docs/history/STATUS-SNAPSHOTS.md](history/STATUS-SNAPSHOTS.md).
 
+## Atualização — 2026-12-28 (decomposição: controle de implementação não passou)
+
+- **Run `51005382209`:** executada na `main` @ `f0bfef1`, com o código servido congelado e a aprovação do mantenedor.
+  - Tentativa 1: falha técnica antes de qualquer agregação (HTTP 503 no download do `punkt_tab`).
+  - Tentativa 2: concluída com sucesso em 2026-12-28.
+- **Resultado (FATO):** o controle de implementação A4 = C0 não passou. Em AggreFact-XSum a discordância foi de 0,514%, contra o limite de 0,5%. Conforme o pré-registro, nenhuma decomposição foi calculada para publicação. Registro: [benchmarks/RESULTADO-SERVED-PATH-DECOMPOSITION-DEVA.md](benchmarks/RESULTADO-SERVED-PATH-DECOMPOSITION-DEVA.md).
+- **INFERÊNCIA:** as discordâncias de XSum ocorreram todas em casos em que a guarda de instrução atuou. Ela está ligada no A4 e não existe no C0 oficial. A explicação é posterior ao resultado e não muda a regra.
+- **Consequência:** a causa da perda de 9,39 pp do caminho servido continua sem decomposição medida. Uma nova medição exige novo pré-registro aprovado pelo mantenedor. Limiares, Judge, Golden, RGC e código servido não mudaram.
+
 ## Atualização — 2026-12-22 (decomposição pronta para execução; 422 sem `input`; deploy em servidor próprio)
 
 `main` @ `3c656f8`. Integradas desde a atualização de 2026-12-20, cada uma com CI verde no HEAD final e autorização escrita do mantenedor para aquela PR:
