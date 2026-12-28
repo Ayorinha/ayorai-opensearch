@@ -11,6 +11,7 @@ All notable changes to AYORAI ATTRACTOR are documented here.
 ### Segurança
 
 - A imagem Docker da API passa a usar o PyYAML 6.0.5, que corrige a CVE-2026-142207 (consumo de CPU ao construir inteiros sexagesimais sem limite). O `docker/requirements.lock` fixava a 6.0.3, que está na faixa afetada (até 6.0.4).
+- O lock protegido da Phase 1b (`requirements-phase1b-protected.txt`) também passa para o PyYAML 6.0.5, com autorização do mantenedor (DEC-042). Os demais pins não mudam.
 
 ## [0.9.0] — 2026-12-24
 
