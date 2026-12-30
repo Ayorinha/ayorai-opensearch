@@ -46,6 +46,12 @@ Este aditivo não reescreve a tabela nem o aditivo de 2026-11-21, que registram 
 - **DOI da v0.8.0:** o Zenodo publicou o registro da v0.8.0 em 2026-11-13, com o DOI de versão `10.5281/zenodo.24196688` e vínculo com `tree/v0.8.0`. A anotação de 2026-11-21 que o dava como pendente veio de uma consulta incompleta. A conferência foi feita na API do Zenodo (`/api/records/24196688`), em 2026-12-28.
 - **v0.9.0:** versão datada de 2026-12-24, com tag a ser criada no commit de merge da PR de fechamento. A tag, a GitHub Release e o DOI de versão serão acrescentados a este registro depois de publicados.
 
+### Aditivo documental — 2026-12-30
+
+Este aditivo não reescreve os anteriores.
+
+- **v0.9.0:** data oficial 2026-12-24. A tag `v0.9.0` aponta para o commit `33180b94ea5389a546f098eee33bbc25808810d9`; a GitHub Release foi publicada em 2026-12-29T14:06:28Z. O Zenodo registrou o DOI de versão `10.5281/zenodo.25757208` em 2026-12-29, com vínculo com `tree/v0.9.0` (conferência na API do Zenodo, `/api/records/25757208`, em 2026-12-30).
+
 ## 3. Licença, marca e autoria
 
 - **Código e documentação:** licenciados sob a Apache License 2.0 (arquivo `LICENSE`). A licença concede permissões de uso, mas **não transfere a titularidade**: o autor continua titular dos direitos e pode licenciar versões futuras em outros termos (ver `docs/legal/LICENSING-OPTIONS.md`). As versões já publicadas permanecem disponíveis sob Apache-2.0.
