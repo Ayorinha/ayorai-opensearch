@@ -44,8 +44,8 @@
       "codeRepository": "https://github.com/Ayorinha/ayorai-opensearch",
       "programmingLanguage": "Python",
       "runtimePlatform": "Python 3.11, 3.12, 3.13",
-      "softwareVersion": "0.8.0",
-      "dateModified": "2026-12-07",
+      "softwareVersion": "0.9.0",
+      "dateModified": "2026-12-30",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
       "identifier": "https://doi.org/10.5281/zenodo.23125082",
       "keywords": "auditoria de inteligência artificial, auditoria de IA, verificação de respostas de IA, IA confiável, verificação de afirmações, evidências, LLM, RAG, open source",
@@ -123,9 +123,9 @@
       <div class="ctas">
         <a class="btn primary" href="https://github.com/Ayorinha/ayorai-opensearch">Ver código no GitHub</a>
         <a class="btn" href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/docs/institutional/AYORAI-ATTRACTOR-Documento-Tecnico-v1.1.pdf">Documento técnico (PDF)</a>
-        <a class="btn" href="https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.8.0">Release v0.8.0</a>
+        <a class="btn" href="https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.9.0">Release v0.9.0</a>
       </div>
-      <div class="facts"><span>Apache-2.0</span><span>Python 3.11 · 3.12 · 3.13</span><span>v0.8.0</span><span>Judge 2.0</span><span>Mantido por Anderson Leon Ayora</span></div>
+      <div class="facts"><span>Apache-2.0</span><span>Python 3.11 · 3.12 · 3.13</span><span>v0.9.0</span><span>Judge 2.0</span><span>Mantido por Anderson Leon Ayora</span></div>
     </div>
   </div>
 
@@ -203,16 +203,17 @@
     <div class="wrap narrow">
       <p class="kicker">Estado e limites</p>
       <h2>O que está comprovado hoje</h2>
-      <p>A versão pública atual é a <strong>v0.8.0</strong>, publicada em 13 de novembro de 2026. O código, os metadados de citação e o arquivo de proveniência estão vinculados à tag oficial e ao commit de release. Esta versão amplia a API documental e reforça a segurança da cadeia de dependências. Ela não apresenta novo resultado confirmatório de acurácia; os experimentos de benchmark associados são exploratórios em DEV, e o split TEST não foi utilizado.</p>
+      <p>A versão pública atual é a <strong>v0.9.0</strong>, de 24 de dezembro de 2026, com DOI de versão <a href="https://doi.org/10.5281/zenodo.25757208">10.5281/zenodo.25757208</a>. O código, os metadados de citação e o arquivo de proveniência estão vinculados à tag oficial e ao commit da versão. É uma versão de produto, de segurança e de operação, e não afirma acurácia do produto.</p>
       <div class="callout">
-        <strong>O que entrou na v0.8.0</strong>
+        <strong>O que entrou na v0.9.0</strong>
         <ul>
-          <li><strong><code>POST /v1/check</code>:</strong> verifica afirmações ou respostas de IA contra documentos em texto ou PDF com camada de texto; evidências incluem offsets e página. <code>UNVERIFIED</code> representa abstenção.</li>
-          <li><strong><code>POST /v1/fields</code>:</strong> compara valores como dinheiro, data, CPF/CNPJ, número e texto com um documento, com os resultados <code>conforme</code>, <code>divergente</code>, <code>ambiguo</code>, <code>ausente</code> e <code>invalido</code>.</li>
-          <li><strong>Rastreabilidade:</strong> identidade do rastro vinculada às páginas em <code>/v1/check</code> e ao documento completo em <code>/v1/fields</code>.</li>
-          <li><strong>Segurança:</strong> auditoria estrita de dependências no CI, ambiente NLI separado com SBOM CycloneDX, checkout de workflow sem persistência de credenciais GitHub e permissões de escrita concedidas por job.</li>
+          <li><strong>Verificação:</strong> a rota <code>POST /v2/audit</code> faz busca e adjudicação de ponta a ponta. O <code>/v1/check</code> passa a adjudicar todos os documentos relevantes, não conta cópias como fontes independentes e não deixa texto do cliente chegar a <code>verified</code>.</li>
+          <li><strong>FactCG opcional (<a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/docs/adr/ADR-015-factcg-optional-stance-component.md">ADR-015</a>):</strong> backend de stance desligado por padrão; o padrão continua o detector por regras com o Judge determinístico.</li>
+          <li><strong>Segurança e operação:</strong> chaves de API com escopos e tenant, trilha de auditoria verificável, <code>GET /ready</code> e <code>GET /metrics</code>, implantação em servidor próprio e dependências corrigidas (PyYAML 6.0.5, CVE-2026-142207).</li>
+          <li><strong>Distribuição:</strong> sdist e wheel reproduzíveis, com atestação de proveniência SLSA para cada arquivo.</li>
         </ul>
-        <p>Os experimentos DEV incluem Emenda 2 do Learn then Test e reagregação exploratória pós-hoc, cache DEV cifrado e ensemble E3 em DEV-A. Não são resultados confirmatórios, não demonstram desempenho em produção e não devem ser tratados como ranking ou certificação.</p>
+        <p>A decomposição da perda do caminho servido não passou no controle de implementação e nenhuma decomposição foi publicada. Detalhes nas <a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/docs/release/v0.9.0.md">notas da v0.9.0</a>.</p>
+        <p>Os experimentos DEV de versões anteriores incluem a Emenda 2 do Learn then Test e reagregação exploratória pós-hoc, cache DEV cifrado e ensemble E3 em DEV-A. Não são resultados confirmatórios, não demonstram desempenho em produção e não devem ser tratados como ranking ou certificação.</p>
         <p><strong>Resultado histórico (v0.7.0, DEV, LLM-AggreFact em inglês):</strong> na Calibration V2, o FactCG foi selecionado na partição DEV-A com balanced accuracy cross-fitted de <strong>74,68%</strong> (AUROC 0,8650 · AUPRC 0,9454 · Brier 0,1168 · ECE 0,0054). O resultado oficial da v0.7.0 permanece 0/11 coortes pela regra LTT originalmente registrada; a reagregação pós-hoc da Emenda 2 é exploratória e não substitui esse resultado. Detalhes no <a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/reports/benchmarks/2026-11-07-dev-calibration-v2/README.md">relatório Calibration V2</a> e na <a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/reports/benchmarks/2026-11-08-phase1b-amendment-2-exploratory/README.md">reagregação exploratória</a>.</p>
         <p><strong>Avaliação única no TEST oficial do LLM-AggreFact (4 dez. 2026):</strong> pré-registrada e executada uma vez, sobre as 29.320 linhas do TEST. Com o limiar 0,5 usado no ranking, o pipeline do AYORAI mediu o FactCG em <strong>75,62%</strong> de acurácia balanceada, o mesmo valor publicado (75,6), com diferença máxima de 0,08 ponto por dataset. A variante C10 (janelas de 1.000 palavras) ficou em 75,08% e foi rejeitada (<a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/docs/adr/ADR-014-factcg-c10-reading.md">ADR-014</a>); o C0, protocolo oficial do FactCG, continua como baseline. O FactCG é um modelo de terceiros: estes números não são uma entrada do AYORAI no ranking e nada foi submetido aos seus mantenedores. Detalhes no <a href="https://github.com/Ayorinha/ayorai-opensearch#avaliação-única-no-test-oficial-do-llm-aggrefact--factcg-4-dez-2026">README</a>.</p>
       </div>
@@ -220,13 +221,14 @@
         <strong style="color:var(--mid)">Limites declarados</strong>
         <ul>
           <li>Existe avaliação interna PT-CP-Audit em português, sobre um corpus do Código Penal brasileiro; seus resultados são direcionais e não estatisticamente significativos no teste manual reservado. Isso não equivale a validação do benchmark RGC nem a validação externa. O protocolo RGC continua proposto e não está congelado.</li>
-          <li>O split TEST não foi utilizado para os experimentos exploratórios descritos na v0.8.0.</li>
+          <li>O TEST do LLM-AggreFact foi usado uma única vez, na avaliação pré-registrada de 4 de dezembro de 2026; os demais experimentos são exploratórios em DEV.</li>
+          <li>Não houve implantação real nem revisão humana independente.</li>
           <li>Resultados sintéticos não demonstram desempenho em produção nem generalização para documentos jurídicos brasileiros.</li>
           <li>O projeto não é apresentado como certificado, não garante a detecção de toda alucinação e não comprova conformidade regulatória por si só.</li>
           <li>Hashes ajudam a verificar a integridade de artefatos; não provam a veracidade de seu conteúdo.</li>
         </ul>
       </div>
-      <p style="color:var(--muted)">Consulte a <a href="https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.8.0">release v0.8.0</a> e o <a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/docs/STATUS.md">Status técnico</a> para detalhes e histórico.</p>
+      <p style="color:var(--muted)">Consulte a <a href="https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.9.0">release v0.9.0</a> e o <a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/docs/STATUS.md">Status técnico</a> para detalhes e histórico.</p>
     </div>
   </section>
 
@@ -268,7 +270,7 @@ pytest</code></pre>
       <details><summary>Quem criou o projeto?</summary><p>Anderson Leon Ayora, autor, mantenedor e diretor técnico do AYORAI ATTRACTOR.</p></details>
       <details><summary>É gratuito?</summary><p>Sim. É distribuído sob a licença Apache-2.0.</p></details>
       <details><summary>Ele substitui revisão humana ou avaliação jurídica?</summary><p>Não. O sistema apoia a análise; não substitui profissionais responsáveis, revisão humana, controles internos ou avaliação jurídica.</p></details>
-      <details><summary>Como citar o projeto?</summary><p>Para consultar a versão atual v0.8.0, use a <a href="https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.8.0">release no GitHub</a>. O DOI <a href="https://doi.org/10.5281/zenodo.24045951">10.5281/zenodo.24045951</a> identifica a versão anterior v0.7.0. Para citar o projeto independentemente da versão, use o DOI de conceito <a href="https://doi.org/10.5281/zenodo.23125082">10.5281/zenodo.23125082</a>. Os metadados estão em <a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/CITATION.cff">CITATION.cff</a>.</p></details>
+      <details><summary>Como citar o projeto?</summary><p>Para citar a versão atual v0.9.0, use o DOI de versão <a href="https://doi.org/10.5281/zenodo.25757208">10.5281/zenodo.25757208</a> e a <a href="https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.9.0">release no GitHub</a>. O DOI <a href="https://doi.org/10.5281/zenodo.24196688">10.5281/zenodo.24196688</a> identifica a versão anterior v0.8.0. Para citar o projeto independentemente da versão, use o DOI de conceito <a href="https://doi.org/10.5281/zenodo.23125082">10.5281/zenodo.23125082</a>. Os metadados estão em <a href="https://github.com/Ayorinha/ayorai-opensearch/blob/main/CITATION.cff">CITATION.cff</a>.</p></details>
     </div>
   </section>
 </main>
