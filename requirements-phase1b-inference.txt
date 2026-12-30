@@ -1,7 +1,7 @@
 # Phase 1b DEV inference environment (shard jobs), Python 3.12, linux x86_64, CPU only.
 #
 # Resolved with uv (pip compile, --generate-hashes, --only-binary :all:) from:
-#   transformers==5.25.1, cryptography==50.0.2, numpy==2.2.6 and the torch 2.7.1 install
+#   transformers==5.27.1, cryptography==50.0.2, numpy==2.2.6 and the torch 2.7.1 install
 #   requirements at their historical versions (setuptools 84.2.1, patched).
 # The historical runs used transformers 4.55.4 (inference-requirements.lock.txt on branch
 # repro/phase1b-dev-env-2026-11-12, see reproducibility/phase1b-dev-2026-11-07/), which has
@@ -911,7 +911,7 @@ tomlkit==0.15.3 \
 tqdm==4.70.1 \
     --hash=sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73 \
     --hash=sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4
-transformers==5.25.1 \
+transformers==5.27.1 \
     --hash=sha256:2663b9160b61c67dc4d2f37b72686bf1a9266d678632451314ff810b513f0e7c \
     --hash=sha256:9fa2d4745d7adc0162afcd0a9b520dd8eed3b1e354c44e820c637abc1c0d821c
 truststore==0.10.5 \
