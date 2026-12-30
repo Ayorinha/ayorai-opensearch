@@ -1,6 +1,6 @@
 # Proveniência de artefatos de release
 
-Este documento distingue controles configurados de evidências observadas e mantém registros por versão. A seção v0.6.0 é histórica; a seção v0.8.0 registra a tag, a GitHub Release e os workflows observados, sem inferir publicação no Zenodo.
+Este documento distingue controles configurados de evidências observadas e mantém registros por versão. A seção v0.6.0 é histórica; as seções v0.8.0 e v0.9.0 registram a tag, a GitHub Release, os workflows e o registro do Zenodo observados.
 
 ## Verificação registrada da v0.6.0 — 2026-10-25
 
@@ -60,5 +60,23 @@ A v0.6.0 está publicada e a tag `v0.6.0` aponta para o SHA de origem registrado
 - **Zenodo:** não foi confirmado um depósito de versão v0.8.0 nem um Version DOI específico até 2026-11-21. O DOI de conceito permanece `10.5281/zenodo.23125082`; o Version DOI confirmado da versão anterior v0.7.0 é `10.5281/zenodo.24045951`. O DOI da v0.8.0 deve ser acrescentado somente após o Zenodo efetivamente publicar o registro.
 - **Citação:** `CITATION.cff` mantém o campo `doi` apontando para o DOI de conceito e conserva o identificador de versão v0.7.0. A ausência do DOI v0.8.0 não deve ser preenchida com placeholder nem com o DOI de conceito duplicado.
 - **Correção em 2026-12-28:** o Zenodo publicou o registro da v0.8.0 em 2026-11-13, cinco segundos depois da GitHub Release. O DOI de versão é `10.5281/zenodo.24196688`, e o registro tem vínculo com `tree/v0.8.0` e status `published` (consulta `GET https://zenodo.org/api/records/24196688`). O item "Zenodo" acima registra uma consulta incompleta. O `CITATION.cff` passa a listar esse DOI.
+
+Esta seção registra metadados verificáveis da release, não cria nem publica DOI, não altera tag ou GitHub Release e não afirma validação científica ou prontidão de produção.
+
+## Verificação registrada da v0.9.0 — 2026-12-30
+
+- **Versão:** `v0.9.0`; data oficial da versão: 2026-12-24, mantida por decisão do mantenedor de 2026-12-28.
+- **Tag e commit:** `v0.9.0` é uma tag leve que aponta para `33180b94ea5389a546f098eee33bbc25808810d9`, o merge da PR #751. A tag foi criada pela interface web da GitHub Release e não tem assinatura pessoal do mantenedor. A verificação do commit retornada pelo GitHub é `verified: true`, motivo `valid`.
+- **GitHub Release:** publicada em 2026-12-29T14:06:28Z pela conta do mantenedor, marcada como *latest* e não como pre-release; [página oficial da release](https://github.com/Ayorinha/ayorai-opensearch/releases/tag/v0.9.0). A descrição é igual a `docs/release/v0.9.0.md` no commit da versão.
+- **Anexos observados em 2026-12-30:** `ayorai_opensearch-0.9.0.tar.gz`, com digest `sha256:2d07fb4d1bc1e69ac15a1bf93adacdb54e7d5997c9eb2a4a3178a596b45f3e0b`, igual ao do CI. O wheel e o `SHA256SUMS.txt` ainda não estavam anexados.
+- **Workflows do commit:** [CI 52305582563](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/52305582563), [Security 52305582567](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/52305582567) e [CodeQL 52305582550](https://github.com/Ayorinha/ayorai-opensearch/actions/runs/52305582550), disparados pelo push na `main`, concluíram com sucesso no SHA exato da tag. A criação da tag pela interface web não disparou novos workflows.
+- **Distribuições:** o artefato `distributions-33180b94ea5389a546f098eee33bbc25808810d9-attempt-1` traz:
+  - `ayorai_opensearch-0.9.0.tar.gz` — SHA-256 `2d07fb4d1bc1e69ac15a1bf93adacdb54e7d5997c9eb2a4a3178a596b45f3e0b`;
+  - `ayorai_opensearch-0.9.0-py3-none-any.whl` — SHA-256 `7b0b6e81d0a1c81ab55ac42911a36c1d5b3d5c88d07c457120ae187c6e261f8e`.
+
+  O `SHA256SUMS.txt` do artefato confere (`sha256sum -c`). Uma reconstrução fora do CI, com `SOURCE_DATE_EPOCH=1798464731` e os mesmos passos do job, produziu os mesmos dois SHA-256. Essa reconstrução é automatizada e não independente.
+- **Atestação:** o GitHub tem uma atestação SLSA v1 para cada um dos dois digests. O bundle Sigstore cobre os dois arquivos, cita o commit `33180b94…` e a execução `52305582563/attempts/1`, e tem entrada no log de transparência do Rekor.
+- **Zenodo:** DOI de versão `10.5281/zenodo.25757208`, registrado em 2026-12-29, versão `v0.9.0`, licença Apache-2.0, autor Ayora, Anderson Leon, com vínculo `isSupplementTo` para `tree/v0.9.0` (consulta `GET https://zenodo.org/api/records/25757208`, em 2026-12-30). O arquivo depositado é `Ayorinha/ayorai-opensearch-v0.9.0.zip`, MD5 `a3c2cfc228607d6b35b31b719bad6693`. O DOI de conceito continua `10.5281/zenodo.23125082`.
+- **Citação:** `CITATION.cff` mantém o campo `doi` no DOI de conceito e passa a listar o DOI de versão da v0.9.0.
 
 Esta seção registra metadados verificáveis da release, não cria nem publica DOI, não altera tag ou GitHub Release e não afirma validação científica ou prontidão de produção.
