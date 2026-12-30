@@ -4,6 +4,10 @@ All notable changes to AYORAI ATTRACTOR are documented here.
 
 ## [Unreleased]
 
+### Documentação
+
+- Registro da publicação da v0.9.0: tag no commit `33180b94`, GitHub Release de 2026-12-29 e DOI de versão `10.5281/zenodo.25757208` no `CITATION.cff`, no README, no `STATUS.md`, no `PRIOR-IP-RECORD.md`, no `MILESTONES.md`, no `PROGRESS.md` e na seção de proveniência da v0.9.0.
+
 ## [0.9.0] — 2026-12-24
 
 Versão de produto, de segurança e de operação. Traz uma única avaliação confirmatória no TEST do LLM-AggreFact, com resultado negativo para a leitura C10 do FactCG (ver "Benchmark LLM-AggreFact"); nenhum resultado RGC, e o protocolo RGC permanece não congelado.
